@@ -45,7 +45,7 @@ fun CandidateBlock(
             .height(height)
             .clip(RoundedCornerShape(4.dp))
             // 選択中は地を濃くし、文字もタグ色にする。地の濃さだけだと暗い色のタグで分かりにくいため。
-            .background(accent.copy(alpha = if (selected) 0.32f else 0.14f))
+            .background(accent.copy(alpha = if (selected) 0.5f else 0.26f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
     ) {
