@@ -9,6 +9,7 @@ import com.aki.tasktimer.data.model.TaskPreset
 import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
 import com.aki.tasktimer.domain.CandidateSections
+import com.aki.tasktimer.domain.FREQUENT_MIN_USES
 import com.aki.tasktimer.domain.RECENT_CANDIDATE_COUNT
 import com.aki.tasktimer.domain.buildCandidateSections
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,13 +20,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 切り替えフローの 2 ステップ。
- * 元は「評価 → 名前 → ゴール → 予定時間」の 4 画面だったが、次へを押し続けるのが面倒という
- * Aki の要望で、名前・タグ・ゴール・予定時間を 1 画面（FORM）にまとめた（2026-09-07）。
+ * 切り替えフローの 3 ステップ（評価 → 候補画面 → 詳細画面）。
+ * 元は「評価 → 名前 → ゴール → 予定時間」の 4 画面で、次へを押し続けるのが面倒という Aki の要望で
+ * 名前以降を 1 画面にまとめた（2026-09-07）。ただ 1 画面だと候補を 14 個しか置けなかったので、
+ * 候補だけを画面いっぱいに並べる画面を切り出した（2026-10-12）。候補を押せば自動で進むので
+ * 「次へ」ボタンは無く、タップ数は 1 画面のときと変わらない。
  */
-enum class SwitchStep { RATING, FORM }
+enum class SwitchStep { RATING, CANDIDATES, DETAIL }
 
-/** 次のセッションの下書き。FORM で埋まる。 */
+/** 次のセッションの下書き。名前は候補画面、残りは詳細画面で埋まる。 */
 data class TaskDraft(
     val name: String = "",
     val tag: Tag? = null,
@@ -38,7 +41,7 @@ data class TaskDraft(
 data class SwitchUiState(
     val step: SwitchStep,
     val runningSession: Session?,
-    /** 名前の候補。固定・よくやる・最近の 3 欄（件数の上限は適用済み、画面の余白に合わせた削りは画面側） */
+    /** 名前の候補。タグごとのまとまりと「最近」（画面の余白に合わせた削りは画面側） */
     val candidates: CandidateSections = CandidateSections(),
     val rating: Rating = Rating.NORMAL,
     val ratingNote: String = "",
@@ -73,17 +76,17 @@ class SwitchViewModel(
     val uiState: StateFlow<SwitchUiState> = _uiState.asStateFlow()
 
     init {
-        // 進行中セッションがあれば評価から、無ければ（初回起動）入力フォームから。
+        // 進行中セッションがあれば評価から、無ければ（初回起動）候補画面から。
         viewModelScope.launch {
             val running = sessionRepository.getRunningSession()
-            val initialStep = if (running != null) SwitchStep.RATING else SwitchStep.FORM
+            val initialStep = if (running != null) SwitchStep.RATING else SwitchStep.CANDIDATES
             _uiState.update { it.copy(runningSession = running, step = initialStep) }
         }
-        // 候補は並び順を DAO のまま保つ。学習や固定で変わるのに追従させる。
+        // 候補は並び順を DAO のまま保つ。学習で変わるのに追従させる。
         viewModelScope.launch {
             combine(
                 presetRepository.observeTaskPresets(),
-                presetRepository.observeRecentTaskPresets(RECENT_CANDIDATE_COUNT),
+                presetRepository.observeRecentTaskPresets(FREQUENT_MIN_USES, RECENT_CANDIDATE_COUNT),
             ) { presets, recent -> buildCandidateSections(presets, recent) }
                 .collect { candidates -> _uiState.update { it.copy(candidates = candidates) } }
         }
@@ -99,15 +102,19 @@ class SwitchViewModel(
         val state = _uiState.value
         // ◯/✕ は理由が必須。空なら進ませない（UI 側でもボタンを無効化するが二重に守る）。
         if (state.rating != Rating.NORMAL && state.ratingNote.isBlank()) return
-        _uiState.update { it.copy(step = SwitchStep.FORM) }
+        _uiState.update { it.copy(step = SwitchStep.CANDIDATES) }
     }
 
-    // ---- Step 2（次のタスク：名前・タグ・ゴール・予定時間を 1 画面で） ----
+    // ---- Step 2（候補画面：名前を決める） ----
 
-    /** プリセットをタップすると前回のタグ・ゴール・予定時間が全部埋まる（docs/01_SPEC.md 3.3）。 */
+    /**
+     * 候補をタップすると前回のタグ・ゴール・予定時間が全部埋まり、そのまま詳細画面へ進む（docs/01_SPEC.md 3.3）。
+     * ここで即開始にはしない。開始すると前のタスクが確定して Notion に送られるので、押し間違いを詳細画面で止める。
+     */
     fun selectPreset(preset: TaskPreset) {
         _uiState.update {
             it.copy(
+                step = SwitchStep.DETAIL,
                 draft = TaskDraft(
                     name = preset.name,
                     tag = preset.tag,
@@ -119,22 +126,16 @@ class SwitchViewModel(
         }
     }
 
-    /** 候補を上にスワイプ：固定する。固定欄に移るのは DB の変更が流れてきたとき。 */
-    fun pinPreset(preset: TaskPreset) = setPinned(preset, pinned = true)
-
-    /** 固定した候補を下にスワイプ：固定を外す。 */
-    fun unpinPreset(preset: TaskPreset) = setPinned(preset, pinned = false)
-
-    private fun setPinned(preset: TaskPreset, pinned: Boolean) {
-        if (preset.isPinned == pinned) return
-        viewModelScope.launch {
-            runCatching { presetRepository.setTaskPresetPinned(preset.id, pinned) }
-                .onFailure { e -> _uiState.update { it.copy(error = e.message ?: "固定の変更に失敗しました") } }
-        }
+    /** 候補に無い名前を打ってキーボードの「次へ」を押したとき。名前が空なら進ませない。 */
+    fun confirmName() {
+        if (_uiState.value.draft.name.isBlank()) return
+        _uiState.update { it.copy(step = SwitchStep.DETAIL) }
     }
 
     fun setName(name: String) =
         _uiState.update { it.copy(draft = it.draft.copy(name = name.replace("\n", ""))) }
+
+    // ---- Step 3（詳細画面：タグ・ゴール・予定時間を決めて開始） ----
 
     fun selectTag(tag: Tag) = _uiState.update { it.copy(draft = it.draft.copy(tag = tag)) }
 
@@ -208,7 +209,11 @@ class SwitchViewModel(
         val state = _uiState.value
         return when (state.step) {
             SwitchStep.RATING -> false
-            SwitchStep.FORM -> {
+            SwitchStep.DETAIL -> {
+                _uiState.update { it.copy(step = SwitchStep.CANDIDATES) }
+                true
+            }
+            SwitchStep.CANDIDATES -> {
                 if (state.runningSession != null) {
                     _uiState.update { it.copy(step = SwitchStep.RATING) }
                     true

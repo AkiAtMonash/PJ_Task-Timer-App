@@ -20,11 +20,9 @@ class PresetRepository(private val presetDao: PresetDao) {
     fun observeTaskPresets(): Flow<List<TaskPreset>> =
         presetDao.observeTaskPresets().map { entities -> entities.map { it.toDomain() } }
 
-    /** 直近に使った順（固定したものを除く）。候補の「最近」欄に使う。 */
-    fun observeRecentTaskPresets(limit: Int): Flow<List<TaskPreset>> =
-        presetDao.observeRecentTaskPresets(limit).map { entities -> entities.map { it.toDomain() } }
-
-    suspend fun setTaskPresetPinned(id: Long, pinned: Boolean) = presetDao.setTaskPresetPinned(id, pinned)
+    /** 使用回数が [minUses] 未満の名前を直近に使った順に。候補の「最近」に使う。 */
+    fun observeRecentTaskPresets(minUses: Int, limit: Int): Flow<List<TaskPreset>> =
+        presetDao.observeRecentTaskPresets(minUses, limit).map { entities -> entities.map { it.toDomain() } }
 
     /**
      * セッション開始のたびに呼ぶ自動学習（docs/01_SPEC.md 3.3）。

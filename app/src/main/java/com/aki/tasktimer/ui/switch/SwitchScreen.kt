@@ -37,11 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,7 +122,8 @@ fun SwitchScreen(
         ) {
             when (uiState.step) {
                 SwitchStep.RATING -> RatingStep(uiState, viewModel)
-                SwitchStep.FORM -> TaskFormStep(uiState, viewModel)
+                SwitchStep.CANDIDATES -> CandidatesStep(uiState, viewModel)
+                SwitchStep.DETAIL -> DetailStep(uiState, viewModel)
             }
         }
     }
@@ -145,7 +142,7 @@ fun SwitchScreen(
 private fun RatingStep(state: SwitchUiState, viewModel: SwitchViewModel) {
     val session = state.runningSession
     if (session == null) {
-        // 進行中が無いときは FORM から始まるのでここには来ないが、防御として空にしない。
+        // 進行中が無いときは候補画面から始まるのでここには来ないが、防御として空にしない。
         Text("評価するセッションがありません", color = OnInkMuted)
         return
     }
@@ -295,76 +292,83 @@ private fun RatingChoice(
 }
 
 /**
- * 次のタスクの入力を 1 画面にまとめたフォーム（2026-09-07、Aki の要望）。
- * 上から：名前のプリセット → 名前 → タグ（3×2）→ ゴール → 予定時間 → 開始。
- * キーボードの右下ボタンで 名前 → ゴール → 予定時間 と進み、最後は完了でキーボードが閉じる。
+ * 候補画面。過去に使った名前を画面いっぱいに並べ、1 つ押すと詳細画面へ進む（「次へ」ボタンは無い）。
+ * 候補に無い名前は一番下の入力欄に打ち、キーボード右下の「次へ」で進む。
+ * 入力欄と「最近」を下に置くのは、右手の親指が届く側だから。
+ */
+@Composable
+private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+        Text(
+            text = "次は何をする？",
+            color = OnInk,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 候補を何個出すかは、この枠の高さで決める。入りきらないぶんは使用回数の少ない順に落とす。
+        // スクロールしないと見えない候補は作らない。
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val available = maxHeight.value
+            val candidates = remember(state.candidates, available) {
+                fitCandidateSections(state.candidates, available, CANDIDATE_GRID)
+            }
+            CandidateSectionsView(
+                sections = candidates,
+                selectedName = state.draft.name,
+                onSelect = { preset ->
+                    keyboard?.hide()
+                    viewModel.selectPreset(preset)
+                },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = state.draft.name,
+            onValueChange = viewModel::setName,
+            label = { Text("タスク名") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(
+                onNext = {
+                    if (state.draft.name.isNotBlank()) keyboard?.hide()
+                    viewModel.confirmName()
+                },
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 詳細画面。選んだ名前のタグ・ゴール・予定時間を確かめて開始する。
+ * 候補を押して来たときは前回の値が埋まっているので、直すものが無ければ「開始する」だけ。
+ * 下に寄せて並べる。いちばん直す予定時間（3 回に 1 回は前回と違う）が開始ボタンのすぐ上に来る。
  * キーボードが出ている間だけスクロールできる（出ていなければ 1 画面に収まる）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskFormStep(state: SwitchUiState, viewModel: SwitchViewModel) {
+private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val density = LocalDensity.current
     val draft = state.draft
-
-    // 候補（プリセット）を何個出すかを、画面の余白から決める。
-    // キーボードを出していない状態の画面の高さから、候補以外の部分（入力欄・タグ・ボタン等）の高さを引き、
-    // 残りに収まるまで画面の下の欄（最近 → よくやる）から削る。固定だけは必ず全部出す。
-    var otherContentHeightPx by remember { mutableIntStateOf(0) }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val availableHeight = maxHeight - with(density) { otherContentHeightPx.toDp() }
-        val candidates = if (otherContentHeightPx == 0) {
-            // 最初の 1 フレームは余白が分からない。溢れないよう固定だけ出し、測れた次のフレームで埋める。
-            state.candidates.copy(frequent = emptyList(), recent = emptyList())
-        } else {
-            fitCandidateSections(state.candidates, availableHeight.value, CANDIDATE_GRID)
-        }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Column(
+            verticalArrangement = Arrangement.Bottom,
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                text = "次は何をする？",
+                text = draft.name,
                 color = OnInk,
-                fontSize = 14.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (!candidates.isEmpty) {
-                CandidateSectionsView(
-                    sections = candidates,
-                    selectedName = draft.name,
-                    onSelect = { preset ->
-                        viewModel.selectPreset(preset)
-                        focus.clearFocus()
-                        keyboard?.hide()
-                    },
-                    onPin = viewModel::pinPreset,
-                    onUnpin = viewModel::unpinPreset,
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            Column(
-                modifier = Modifier.onSizeChanged { size ->
-                    // 候補以外の高さ。見出し・候補との間隔・開始ボタンぶんも足しておく。
-                    val extra = with(density) { (14.sp.toPx() + 10.dp.toPx() + 14.dp.toPx() + 48.dp.toPx() + 8.dp.toPx()).toInt() }
-                    otherContentHeightPx = size.height + extra
-                },
-            ) {
-            OutlinedTextField(
-                value = draft.name,
-                onValueChange = viewModel::setName,
-                label = { Text("タスク名") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
-                modifier = Modifier.fillMaxWidth(),
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -416,7 +420,6 @@ private fun TaskFormStep(state: SwitchUiState, viewModel: SwitchViewModel) {
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
-            }
         }
 
         // 音符は右。右手の親指が届く側に置く（Aki の指定）。縦は開始ボタンと同じ高さに揃える。
@@ -438,11 +441,10 @@ private fun TaskFormStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             )
         }
     }
-    }
 }
 
 /**
- * 候補の 3 欄（固定 → よくやる → 最近）。空の欄は見出しごと出さない。
+ * 候補欄。上からタグのまとまり（見出しなし。左端の帯の色と行の切れ目で見分ける）、一番下に「最近」。
  * 高さは [CANDIDATE_GRID] どおりになるように組む。候補を何個出すかの計算がそれを前提にしている。
  */
 @Composable
@@ -450,57 +452,51 @@ private fun CandidateSectionsView(
     sections: CandidateSections,
     selectedName: String,
     onSelect: (TaskPreset) -> Unit,
-    onPin: (TaskPreset) -> Unit,
-    onUnpin: (TaskPreset) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(CANDIDATE_GRID.sectionGapDp.dp)) {
-        // 固定した候補は下スワイプで外すだけ。すでに固定済みなので上スワイプは無反応にする。
-        CandidateGroup("固定", sections.pinned, selectedName, onSelect, onSwipeUp = null, onSwipeDown = onUnpin)
-        CandidateGroup("よくやる", sections.frequent, selectedName, onSelect, onSwipeUp = onPin, onSwipeDown = null)
-        CandidateGroup("最近", sections.recent, selectedName, onSelect, onSwipeUp = onPin, onSwipeDown = null)
-        // スワイプは見た目に手がかりが無いので、固定を 1 つも使っていない間だけ案内する。
-        if (sections.showPinHint) CandidateLabel("候補を上にスワイプすると固定できます")
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(verticalArrangement = Arrangement.spacedBy(CANDIDATE_GRID.sectionGapDp.dp)) {
+            sections.groups.forEach { group -> CandidateRows(group, selectedName, onSelect) }
+        }
+        if (sections.recent.isNotEmpty()) {
+            if (sections.groups.isNotEmpty()) Spacer(modifier = Modifier.height(CANDIDATE_GRID.sectionGapDp.dp))
+            // 余った高さはここに寄せて、「最近」を入力欄のすぐ上に置く。
+            Spacer(modifier = Modifier.weight(1f))
+            CandidateLabel("最近")
+            CandidateRows(sections.recent, selectedName, onSelect)
+        }
     }
 }
 
 @Composable
-private fun CandidateGroup(
-    label: String,
+private fun CandidateRows(
     items: List<TaskPreset>,
     selectedName: String,
     onSelect: (TaskPreset) -> Unit,
-    onSwipeUp: ((TaskPreset) -> Unit)?,
-    onSwipeDown: ((TaskPreset) -> Unit)?,
 ) {
-    if (items.isEmpty()) return
     val gap = CANDIDATE_GRID.gapDp.dp
-    Column {
-        CandidateLabel(label)
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            items.chunked(CANDIDATE_GRID.columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
-                    row.forEach { preset ->
-                        CandidateBlock(
-                            text = preset.name,
-                            // 左端の帯を前回のタグの色で塗る。どれがどのタグのタスクか一目で分かる。
-                            accent = preset.tag.color,
-                            selected = preset.name == selectedName,
-                            onClick = { onSelect(preset) },
-                            onSwipeUp = onSwipeUp?.let { action -> { action(preset) } },
-                            onSwipeDown = onSwipeDown?.let { action -> { action(preset) } },
-                            height = CANDIDATE_GRID.blockHeightDp.dp,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    // 奇数個のとき最後の 1 個が横いっぱいに伸びないよう、空きマスで幅を揃える。
-                    repeat(CANDIDATE_GRID.columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        items.chunked(CANDIDATE_GRID.columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { preset ->
+                    CandidateBlock(
+                        text = preset.name,
+                        // 左端の帯を前回のタグの色で塗る。どれがどのタグのタスクか一目で分かる。
+                        accent = preset.tag.color,
+                        // 詳細画面から戻ってきたとき、さっき選んだものが分かるようにする。
+                        selected = preset.name == selectedName,
+                        onClick = { onSelect(preset) },
+                        height = CANDIDATE_GRID.blockHeightDp.dp,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
+                // 行が埋まらないとき残りが横いっぱいに伸びないよう、空きマスで幅を揃える。
+                repeat(CANDIDATE_GRID.columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** 欄の見出し。高さを CandidateGridSpec.labelHeightDp に固定して、計算と実際を揃える。 */
+/** 「最近」の見出し。高さを CandidateGridSpec.labelHeightDp に固定して、計算と実際を揃える。 */
 @Composable
 private fun CandidateLabel(text: String) {
     Box(modifier = Modifier.height(CANDIDATE_GRID.labelHeightDp.dp)) {

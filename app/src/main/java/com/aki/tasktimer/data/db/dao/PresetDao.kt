@@ -20,19 +20,17 @@ abstract class PresetDao {
 
     // ---- タスク名プリセット ----
 
-    // 固定したものが先頭。固定どうし・固定なしどうしは回数順（docs/01_SPEC.md 3.3）。
-    @Query("SELECT * FROM task_presets ORDER BY isPinned DESC, useCount DESC, lastUsedAt DESC")
+    // 回数順（docs/01_SPEC.md 3.3）。固定は 2026-10-12 にやめたので isPinned は見ない（列は残っている）。
+    @Query("SELECT * FROM task_presets ORDER BY useCount DESC, lastUsedAt DESC")
     abstract fun observeTaskPresets(): Flow<List<TaskPresetEntity>>
 
     /**
-     * 候補の「最近」欄用。固定したものは「固定」欄に必ず出るので最初から除く。
+     * 候補の「最近」用。[minUses] 回以上使った名前はタグのまとまりに必ず出るので最初から除く
+     * （除かないと、直近に使った「休憩」などで枠が埋まり、一度きりの名前が拾えない）。
      * 回数順とは別の並びなので、UI で並べ替えずに SQL をもう 1 本持つ。
      */
-    @Query("SELECT * FROM task_presets WHERE isPinned = 0 ORDER BY lastUsedAt DESC LIMIT :limit")
-    abstract fun observeRecentTaskPresets(limit: Int): Flow<List<TaskPresetEntity>>
-
-    @Query("UPDATE task_presets SET isPinned = :pinned WHERE id = :id")
-    abstract suspend fun setTaskPresetPinned(id: Long, pinned: Boolean)
+    @Query("SELECT * FROM task_presets WHERE useCount < :minUses ORDER BY lastUsedAt DESC LIMIT :limit")
+    abstract fun observeRecentTaskPresets(minUses: Int, limit: Int): Flow<List<TaskPresetEntity>>
 
     @Query("SELECT * FROM task_presets WHERE name = :name LIMIT 1")
     abstract suspend fun getTaskPresetByName(name: String): TaskPresetEntity?
