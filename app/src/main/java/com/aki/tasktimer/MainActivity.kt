@@ -11,7 +11,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import com.aki.tasktimer.domain.GuardDecision
+import com.aki.tasktimer.domain.guardDecision
 import com.aki.tasktimer.ui.navigation.TaskTimerNavHost
+import com.aki.tasktimer.ui.overdue.OverdueActivity
+import kotlinx.coroutines.launch
 import com.aki.tasktimer.ui.theme.TaskTimerTheme
 
 class MainActivity : ComponentActivity() {
@@ -38,14 +43,41 @@ class MainActivity : ComponentActivity() {
             TaskTimerTheme {
                 TaskTimerNavHost(
                     openSwitchRequest = openSwitchRequest,
-                    onSwitchFlowFinished = {
-                        // 次のタスクを開始したら、ロック画面の上に出る権利を返す。
-                        // ロック中だった場合はここでロック画面に戻る。
-                        setShowWhenLocked(false)
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    },
+                    onSwitchFlowFinished = { releaseLockScreen() },
+                    onSwitchFlowCancelled = { reopenOverdueIfNeeded() },
                 )
             }
+        }
+    }
+
+    /**
+     * 次のタスクを開始したら、ロック画面の上に出る権利を返す。
+     * ロック中だった場合はここでロック画面に戻る。
+     */
+    private fun releaseLockScreen() {
+        setShowWhenLocked(false)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /**
+     * 間違えて「タスクを終了する」を押し、評価画面から戻ってきたとき。まだ超過中なら超過画面を出し直す。
+     * 出し直さないと延長ボタンに二度と届かない（ホームには「タスクを終了する」しか無い）。
+     * 非常口で閉じた超過は出し直さない（判断は期限到達時と同じ guardDecision）。
+     */
+    private fun reopenOverdueIfNeeded() {
+        val container = (application as TaskTimerApp).container
+        lifecycleScope.launch {
+            val decision = guardDecision(
+                session = container.sessionRepository.getRunningSession(),
+                now = System.currentTimeMillis(),
+                blockEnabled = container.settingsRepository.isBlockEnabled(),
+                dismissed = container.settingsRepository.getDismissedOccurrence(),
+            )
+            // 超過画面を先に出す。先に権利を返すと、ロック中は一瞬ロック画面が挟まる。
+            if (decision != GuardDecision.NONE) {
+                startActivity(Intent(this@MainActivity, OverdueActivity::class.java))
+            }
+            releaseLockScreen()
         }
     }
 

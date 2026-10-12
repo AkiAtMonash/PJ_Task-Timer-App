@@ -102,7 +102,13 @@ class OverdueGuardService : Service() {
         lastNotifiedAcknowledged = acknowledged
 
         when (intent?.action) {
-            ACTION_OVERDUE, ACTION_RECHECK -> startWatching()
+            ACTION_OVERDUE -> {
+                // 超過画面が出ている＝まだ答えていない。間違えて「タスクを終了する」を押して
+                // 評価画面から戻ってきたときも、ここで「答える前」に戻す。
+                acknowledged = false
+                startWatching()
+            }
+            ACTION_RECHECK -> startWatching()
             ACTION_ACKNOWLEDGE -> {
                 acknowledged = true
                 startWatching()

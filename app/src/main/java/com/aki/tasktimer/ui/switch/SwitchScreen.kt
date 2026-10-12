@@ -88,6 +88,7 @@ private val CANDIDATE_GRID = CandidateGridSpec()
 @Composable
 fun SwitchScreen(
     onDone: () -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val app = LocalContext.current.applicationContext as TaskTimerApp
@@ -113,7 +114,7 @@ fun SwitchScreen(
     }
 
     BackHandler(enabled = !uiState.isSaving) {
-        if (!viewModel.handleBack()) onDone()
+        if (!viewModel.handleBack()) onCancel()
     }
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->

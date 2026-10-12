@@ -22,11 +22,13 @@ object Routes {
  *
  * @param openSwitchRequest 超過画面や覆いから「切り替えフローを開いて」と頼まれた回数。
  *        増えるたびに切り替え画面へ進む（すでに開いていれば何もしない）。
+ * @param onSwitchFlowCancelled 次のタスクを始めずに、戻るボタンで切り替えフローを抜けた。
  */
 @Composable
 fun TaskTimerNavHost(
     openSwitchRequest: Int = 0,
     onSwitchFlowFinished: () -> Unit = {},
+    onSwitchFlowCancelled: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
@@ -53,6 +55,10 @@ fun TaskTimerNavHost(
                 onDone = {
                     navController.popBackStack(Routes.HOME, inclusive = false)
                     onSwitchFlowFinished()
+                },
+                onCancel = {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                    onSwitchFlowCancelled()
                 },
             )
         }
