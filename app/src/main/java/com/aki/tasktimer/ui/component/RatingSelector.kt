@@ -17,15 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aki.tasktimer.data.model.Rating
 import com.aki.tasktimer.ui.theme.Accent
-import com.aki.tasktimer.ui.theme.InkVariant
+import com.aki.tasktimer.ui.theme.Mono
+import com.aki.tasktimer.ui.theme.OnAccent
 import com.aki.tasktimer.ui.theme.OnInk
 import com.aki.tasktimer.ui.theme.OnInkMuted
-import com.aki.tasktimer.ui.theme.Outline
+import com.aki.tasktimer.data.model.Rating
 
 /** ◯/△/✕ の記号。履歴やホームの「最後の記録」でも使う。 */
 fun ratingSymbol(rating: Rating): String = when (rating) {
@@ -51,7 +52,7 @@ private val RATING_OPTIONS = listOf(
 
 /**
  * Step 1 の ◯/△/✕ 3 択（docs/01_SPEC.md 4.3 Step 1）。
- * デフォルトは △（普通）。選択中は操作色の罫線が付く。
+ * デフォルトは △（普通）。選択中は操作色で塗りつぶし、文字を黒にする。
  */
 @Composable
 fun RatingSelector(
@@ -105,12 +106,13 @@ private fun RatingTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(3.dp)
-    val border = if (isSelected) BorderStroke(1.dp, Accent) else BorderStroke(1.dp, Outline)
+    val shape = RoundedCornerShape(30.dp)
+    val border = BorderStroke(1.dp, if (isSelected) Accent else OnInk)
+    val content = if (isSelected) OnAccent else OnInk
     Column(
         modifier = modifier
             .clip(shape)
-            .background(InkVariant)
+            .background(if (isSelected) Accent else Color.Transparent)
             .border(border, shape)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
@@ -118,13 +120,13 @@ private fun RatingTile(
     ) {
         Text(
             text = ratingSymbol(option.rating),
-            color = OnInk,
+            color = content,
             fontSize = 18.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = Mono,
         )
         Text(
             text = ratingLabel(option.rating),
-            color = OnInk,
+            color = content,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -137,13 +139,14 @@ private fun RatingRow(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(3.dp)
-    val border = if (isSelected) BorderStroke(1.dp, Accent) else BorderStroke(1.dp, Outline)
+    val shape = RoundedCornerShape(30.dp)
+    val border = BorderStroke(1.dp, if (isSelected) Accent else OnInk)
+    val content = if (isSelected) OnAccent else OnInk
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(InkVariant)
+            .background(if (isSelected) Accent else Color.Transparent)
             .border(border, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -151,20 +154,21 @@ private fun RatingRow(
     ) {
         Text(
             text = ratingSymbol(option.rating),
-            color = OnInk,
+            color = content,
             fontSize = 16.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = Mono,
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = ratingLabel(option.rating),
-            color = OnInk,
+            color = content,
             fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = option.note,
-            color = OnInkMuted,
+            color = if (isSelected) OnAccent else OnInkMuted,
             fontSize = 12.sp,
         )
     }

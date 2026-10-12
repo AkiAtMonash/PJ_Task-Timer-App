@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -45,6 +44,8 @@ import com.aki.tasktimer.BuildConfig
 import com.aki.tasktimer.TaskTimerApp
 import com.aki.tasktimer.ui.component.PrimaryButton
 import com.aki.tasktimer.ui.component.SecondaryButton
+import com.aki.tasktimer.ui.theme.Mono
+import com.aki.tasktimer.ui.theme.MonoLabel
 import com.aki.tasktimer.ui.theme.Ink
 import com.aki.tasktimer.ui.theme.InkVariant
 import com.aki.tasktimer.ui.theme.OnInk
@@ -88,7 +89,7 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("設定", color = OnInk) },
+                title = { Text("設定", color = OnInk, fontSize = 30.sp, fontWeight = FontWeight.Black) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る", tint = OnInk)
@@ -113,7 +114,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("超過したら他のアプリに行けなくする", color = OnInk, fontSize = 14.sp)
+                    Text("超過したら他のアプリに行けなくする", color = OnInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = "OFF でも超過画面とバイブは出る。ホームを押せば抜けられる",
                         color = OnInkMuted,
@@ -137,11 +138,21 @@ fun SettingsScreen(
                         .padding(vertical = 6.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${p.kind.label}  ${if (p.granted) "✅ 許可済み" else if (p.required) "⚠️ 未許可" else "－ 未設定"}",
-                            color = if (p.granted || !p.required) OnInk else Warn,
-                            fontSize = 14.sp,
-                        )
+                        val missing = !p.granted && p.required
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = p.kind.label,
+                                color = if (missing) Warn else OnInk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (p.granted) "許可済み" else if (p.required) "未許可" else "未設定",
+                                color = if (missing) Warn else OnInkMuted,
+                                style = MonoLabel,
+                            )
+                        }
                         Text(text = p.kind.purpose, color = OnInkMuted, fontSize = 12.sp)
                     }
                     if (!p.granted) {
@@ -169,7 +180,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("タイムログに自動で記録する", color = OnInk, fontSize = 14.sp)
+                    Text("タイムログに自動で記録する", color = OnInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     if (!uiState.hasToken) {
                         Text("トークンを保存すると ON にできます", color = OnInkMuted, fontSize = 12.sp)
                     }
@@ -196,7 +207,7 @@ fun SettingsScreen(
                     text = "保存済み（••••••••）",
                     color = OnInkMuted,
                     fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = Mono,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
@@ -250,7 +261,7 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(InkVariant)
                     .padding(12.dp),
             ) {
@@ -258,7 +269,7 @@ fun SettingsScreen(
                     text = "未送信 ${uiState.pendingCount} 件 / 失敗 ${uiState.failedCount} 件",
                     color = if (uiState.failedCount > 0) Warn else OnInk,
                     fontSize = 14.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = Mono,
                 )
                 uiState.failedItems.firstOrNull()?.lastError?.let { error ->
                     Spacer(modifier = Modifier.height(8.dp))
@@ -308,10 +319,7 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         color = OnInkMuted,
-        fontSize = 10.sp,
-        letterSpacing = 2.sp,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.SemiBold,
+        style = MonoLabel,
         modifier = Modifier.padding(bottom = 12.dp),
     )
 }

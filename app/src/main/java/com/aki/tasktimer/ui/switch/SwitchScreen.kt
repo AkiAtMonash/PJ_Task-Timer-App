@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,13 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,7 +80,9 @@ import com.aki.tasktimer.ui.component.PrimaryButton
 import com.aki.tasktimer.ui.component.RatingSelector
 import com.aki.tasktimer.ui.component.SecondaryButton
 import com.aki.tasktimer.ui.component.TagChip
-import com.aki.tasktimer.ui.theme.InkVariant
+import com.aki.tasktimer.ui.theme.Ink
+import com.aki.tasktimer.ui.theme.MonoLabel
+import com.aki.tasktimer.ui.theme.displayStyle
 import com.aki.tasktimer.ui.theme.OnInk
 import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.Warn
@@ -210,8 +213,9 @@ private fun RatingSummary(
         Text(
             text = session.name,
             color = OnInk,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp),
         )
 
@@ -224,24 +228,21 @@ private fun RatingSummary(
             Text(
                 text = "経過時間",
                 color = OnInkMuted,
-                fontSize = 10.sp,
-                letterSpacing = 2.sp,
-                fontFamily = FontFamily.Monospace,
+                style = MonoLabel,
             )
             Text(
                 text = formatElapsed(now - session.startedAt),
                 color = OnInk,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                style = displayStyle(84.sp),
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
                 text = "予定 ${session.plannedMinutes}分 / " +
                     if (over > 0) "${over}分超過" else "${rate}%",
                 color = if (rate >= 150) Warn else OnInkMuted,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                style = MonoLabel,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -262,7 +263,7 @@ private fun RatingChoice(
             text = "この時間の使い方は？",
             color = OnInk,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(12.dp))
         RatingSelector(
@@ -317,7 +318,7 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             text = "次は何をする？",
             color = OnInk,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -394,8 +395,8 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             Text(
                 text = draft.name,
                 color = OnInk,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -528,7 +529,7 @@ private fun CandidateRows(
 @Composable
 private fun CandidateLabel(text: String) {
     Box(modifier = Modifier.height(CANDIDATE_GRID.labelHeightDp.dp)) {
-        Text(text = text, color = OnInkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = text, color = OnInkMuted, style = MonoLabel)
     }
 }
 
@@ -537,8 +538,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         color = OnInkMuted,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
+        style = MonoLabel,
         modifier = Modifier.padding(bottom = 8.dp),
     )
 }
@@ -552,27 +552,29 @@ private fun TagGrid(selected: Tag?, onSelect: (Tag) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { tag ->
                     val isSelected = tag == selected
+                    val shape = RoundedCornerShape(30.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(if (isSelected) tag.color.copy(alpha = 0.18f) else InkVariant)
+                            .clip(shape)
+                            .background(if (isSelected) tag.color else Color.Transparent)
+                            .border(1.dp, if (isSelected) tag.color else OnInk, shape)
                             .clickable { onSelect(tag) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(tag.color),
+                                .background(if (isSelected) Ink else tag.color),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = tag.label,
-                            color = if (isSelected) tag.color else OnInk,
+                            color = if (isSelected) Ink else OnInk,
                             fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                         )
                     }

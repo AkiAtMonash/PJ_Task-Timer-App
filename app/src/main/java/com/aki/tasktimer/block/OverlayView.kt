@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,9 +40,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aki.tasktimer.ui.component.EmergencyExitConfirm
 import com.aki.tasktimer.ui.component.EmergencyExitHotspot
+import com.aki.tasktimer.ui.theme.Mono
 import com.aki.tasktimer.ui.theme.Ink
-import com.aki.tasktimer.ui.theme.OnInk
-import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.TaskTimerTheme
 import com.aki.tasktimer.ui.theme.Warn
 
@@ -161,7 +159,7 @@ private fun OverlayContent(onTap: () -> Unit, onEmergencyExit: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Ink.copy(alpha = 0.97f))
+            .background(Warn.copy(alpha = 0.97f))
             .clickable(onClick = onTap),
     ) {
         Column(
@@ -173,24 +171,26 @@ private fun OverlayContent(onTap: () -> Unit, onEmergencyExit: () -> Unit) {
         ) {
             Text(
                 text = OverlayMessages.HEADLINE,
-                color = Warn,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
+                color = Ink,
+                fontSize = 40.sp,
+                lineHeight = 46.sp,
+                fontWeight = FontWeight.Black,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = line,
-                color = OnInk,
+                color = Ink,
                 fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(40.dp))
             Text(
                 text = "── タップして戻る ──",
-                color = OnInkMuted,
+                color = Ink,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = Mono,
                 letterSpacing = 2.sp,
             )
         }

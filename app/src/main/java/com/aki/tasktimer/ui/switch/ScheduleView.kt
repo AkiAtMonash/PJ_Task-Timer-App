@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,11 +34,14 @@ import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.ScheduleRow
 import com.aki.tasktimer.domain.ScheduleSpec
 import com.aki.tasktimer.domain.scheduleRowHeightsDp
+import com.aki.tasktimer.ui.theme.Mono
+import com.aki.tasktimer.ui.theme.MonoLabel
+import com.aki.tasktimer.ui.theme.OnAccent
+import com.aki.tasktimer.ui.theme.OutlineFaint
 import com.aki.tasktimer.ui.theme.Accent
 import com.aki.tasktimer.ui.theme.InkVariant
 import com.aki.tasktimer.ui.theme.OnInk
 import com.aki.tasktimer.ui.theme.OnInkMuted
-import com.aki.tasktimer.ui.theme.Outline
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -104,7 +106,7 @@ private fun TaskChips(tasks: List<String>) {
             // タスクが多い日は横に流す。縦に積むと予定の帯が押しつぶされる。
             .horizontalScroll(rememberScrollState()),
     ) {
-        Text("タスク", color = OnInkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("タスク", color = OnInkMuted, style = MonoLabel)
         tasks.forEach { task ->
             Text(
                 text = task,
@@ -112,8 +114,8 @@ private fun TaskChips(tasks: List<String>) {
                 fontSize = 14.sp,
                 maxLines = 1,
                 modifier = Modifier
-                    .border(1.dp, Outline, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .border(1.dp, OnInk, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
             )
         }
     }
@@ -131,15 +133,15 @@ private fun BlockRow(block: ScheduleRow.Block, zone: ZoneId, modifier: Modifier)
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (block.isNow) Accent.copy(alpha = 0.16f) else InkVariant)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (block.isNow) Accent else InkVariant)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
         ) {
             Text(
                 text = block.title,
-                color = OnInk,
+                color = if (block.isNow) OnAccent else OnInk,
                 fontSize = 14.sp,
-                fontWeight = if (block.isNow) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -147,7 +149,7 @@ private fun BlockRow(block: ScheduleRow.Block, zone: ZoneId, modifier: Modifier)
             Text(
                 // 進行中は「あとどれだけか」、これからの予定は「どれだけかかるか」が知りたい。
                 text = if (block.isNow) "〜${formatTime(block.end, zone)}" else formatMinutes(block.minutes),
-                color = if (block.isNow) Accent else OnInkMuted,
+                color = if (block.isNow) OnAccent else OnInkMuted,
                 fontSize = 12.sp,
             )
         }
@@ -166,7 +168,7 @@ private fun GapRow(label: String, highlighted: Boolean, modifier: Modifier) {
                 .drawBehind {
                     val y = 12.dp.toPx().coerceAtMost(size.height / 2)
                     drawLine(
-                        color = Outline,
+                        color = OutlineFaint,
                         start = Offset(0f, y),
                         end = Offset(size.width, y),
                         strokeWidth = 1.dp.toPx(),
@@ -183,7 +185,7 @@ private fun TimeLabel(text: String, highlighted: Boolean) {
         text = text,
         color = if (highlighted) Accent else OnInkMuted,
         fontSize = 12.sp,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = Mono,
         textAlign = TextAlign.End,
         maxLines = 1,
         modifier = Modifier

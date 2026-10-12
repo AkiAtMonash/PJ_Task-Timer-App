@@ -14,18 +14,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aki.tasktimer.ui.theme.Ink
+import com.aki.tasktimer.ui.theme.Accent
 import com.aki.tasktimer.ui.theme.InkVariant
-import com.aki.tasktimer.ui.theme.OnInk
+import com.aki.tasktimer.ui.theme.Mono
+import com.aki.tasktimer.ui.theme.OnAccent
 import com.aki.tasktimer.ui.theme.OnInkMuted
-import com.aki.tasktimer.ui.theme.Outline
 
 /**
- * 主ボタン（ワイヤーフレームの .btn.pri）。明るい地に暗い文字。
- * Material3 の primary（暗い地に明るい文字）とは逆なので自前で持つ。
+ * 主ボタン。ミントの地に黒い文字。画面でいちばん押してほしいものにだけ使う。
+ * 押せないときは灰色に沈める。
  */
 @Composable
 fun PrimaryButton(
@@ -39,15 +40,16 @@ fun PrimaryButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        background = if (enabled) OnInk else InkVariant,
-        contentColor = if (enabled) Ink else OnInkMuted,
+        background = if (enabled) Accent else InkVariant,
+        contentColor = if (enabled) OnAccent else OnInkMuted,
         border = null,
+        shape = RoundedCornerShape(24.dp),
     )
 }
 
 /**
- * 副ボタン（ワイヤーフレームの .btn.sec）。透明地に罫線。
- * 中断など、主操作と同列にしない操作に使う。
+ * 副ボタン。透明地にミントの罫線。
+ * 主操作と同列にしない操作に使う。
  */
 @Composable
 fun SecondaryButton(
@@ -62,8 +64,9 @@ fun SecondaryButton(
         modifier = modifier,
         enabled = enabled,
         background = Color.Transparent,
-        contentColor = if (enabled) OnInk else OnInkMuted,
-        border = BorderStroke(1.dp, Outline),
+        contentColor = if (enabled) Accent else OnInkMuted,
+        border = BorderStroke(1.dp, if (enabled) Accent else OnInkMuted),
+        shape = RoundedCornerShape(40.dp),
     )
 }
 
@@ -76,8 +79,8 @@ private fun TaskTimerButton(
     background: Color,
     contentColor: Color,
     border: BorderStroke?,
+    shape: Shape,
 ) {
-    val shape = RoundedCornerShape(3.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -85,14 +88,17 @@ private fun TaskTimerButton(
             .background(background)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = contentColor,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = Mono,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.5.sp,
+            maxLines = 1,
         )
     }
 }

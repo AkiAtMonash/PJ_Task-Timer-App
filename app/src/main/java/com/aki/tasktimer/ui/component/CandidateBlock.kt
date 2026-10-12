@@ -1,6 +1,7 @@
 package com.aki.tasktimer.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aki.tasktimer.ui.theme.Ink
 import com.aki.tasktimer.ui.theme.OnInk
 
 /**
@@ -25,8 +27,8 @@ import com.aki.tasktimer.ui.theme.OnInk
  * 名前の長さぶん伸びる札を並べると、行の切れ目がガタつき、色付きの縁が散って選べなかった。
  * 全部同じ大きさ・1 行（入りきらない名前は末尾を省略）にして列を揃える。
  *
- * タグの色は地にうっすら塗る（2026-10-12、Aki の選択）。以前は左端の帯だけに置いていたが、
- * 候補がタグごとにまとまって並ぶようになり、面で塗っても色が散らなくなった。帯は見た目が嫌われてやめた。
+ * タグの色で塗りつぶし、文字は黒（2026-10-12、The Verge 風への作り替え。Aki の選択）。
+ * 以前は左端の帯、その次は地にうっすら塗っていた。帯は見た目が嫌われてやめた。
  *
  * @param height 高さ。候補の数を決める計算（CandidateGridSpec.blockHeightDp）と揃えること
  */
@@ -39,21 +41,23 @@ fun CandidateBlock(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(20.dp)
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .height(height)
-            .clip(RoundedCornerShape(4.dp))
-            // 選択中は地を濃くし、文字もタグ色にする。地の濃さだけだと暗い色のタグで分かりにくいため。
-            .background(accent.copy(alpha = if (selected) 0.5f else 0.26f))
+            .clip(shape)
+            .background(accent)
+            // 選択中は白い太枠で囲む。地はもう塗りつぶしているので、濃さでは差が付けられない。
+            .then(if (selected) Modifier.border(3.dp, OnInk, shape) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 12.dp),
     ) {
         Text(
             text = text,
-            color = if (selected) accent else OnInk,
+            color = Ink,
             fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

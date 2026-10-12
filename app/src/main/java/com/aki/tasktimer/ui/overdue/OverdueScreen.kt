@@ -1,5 +1,6 @@
 package com.aki.tasktimer.ui.overdue
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.KeyboardType
@@ -33,12 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aki.tasktimer.domain.elapsedMinutes
-import com.aki.tasktimer.domain.overrunRate
 import com.aki.tasktimer.domain.totalRequiredMinutes
 import com.aki.tasktimer.ui.component.EmergencyExitConfirm
 import com.aki.tasktimer.ui.component.EmergencyExitHotspot
@@ -47,16 +47,18 @@ import com.aki.tasktimer.ui.component.Pill
 import com.aki.tasktimer.ui.component.PrimaryButton
 import com.aki.tasktimer.ui.component.SecondaryButton
 import com.aki.tasktimer.ui.component.TagChip
+import com.aki.tasktimer.ui.theme.Ink
+import com.aki.tasktimer.ui.theme.MonoLabel
 import com.aki.tasktimer.ui.theme.OnInk
 import com.aki.tasktimer.ui.theme.OnInkMuted
-import com.aki.tasktimer.ui.theme.Outline
 import com.aki.tasktimer.ui.theme.Warn
+import com.aki.tasktimer.ui.theme.displayStyle
 
 /**
  * 超過画面（docs/01_SPEC.md 4.4）。このアプリの心臓部。
  *
  * - 延長ボタンは「選択」するだけ。画面下部の「合計所要時間」1 か所だけが書き換わる
- * - 超過率の分母は当初の予定（延長で膨らませない）。150% 超で警告色
+ * - 超過は当初の予定からの分数で見せる（延長で膨らませない）。札ごと警告色で塗る
  * - 右上に非常口（30 秒長押し）
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,7 +80,6 @@ fun OverdueScreen(
             val session = state.session
             if (session != null) {
                 val elapsed = elapsedMinutes(session.startedAt, state.now)
-                val rate = overrunRate(elapsed, session.plannedMinutes)
                 val total = totalRequiredMinutes(elapsed, state.selectedMinutes ?: 0)
 
                 Column(
@@ -94,68 +95,62 @@ fun OverdueScreen(
                           .weight(1f)
                           .verticalScroll(rememberScrollState()),
                   ) {
-                    Text(
-                        text = "予定時間を超過",
-                        color = Warn,
-                        fontSize = 12.sp,
-                        letterSpacing = 3.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
+                    // 超過の札。画面を開いた瞬間に「超えた」が分かるよう、警告色で塗りつぶす。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(Warn)
+                            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
+                    ) {
+                        Text(text = "予定時間を超過", color = Ink.copy(alpha = 0.7f), style = MonoLabel)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            val over = maxOf(0, elapsed - session.plannedMinutes).toString()
+                            Text(
+                                text = over,
+                                color = Ink,
+                                // 4 桁（1000 分＝16 時間超）まで行っても札からはみ出さない大きさにする。
+                                style = displayStyle(if (over.length > 3) 96.sp else 130.sp),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Text(
+                                text = "分超過",
+                                color = Ink,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(start = 6.dp, bottom = 14.dp),
+                            )
+                        }
+                        Text(
+                            text = "経過 ${elapsed}分 ／ 予定 ${session.plannedMinutes}分",
+                            color = Ink.copy(alpha = 0.7f),
+                            style = MonoLabel,
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TagChip(tag = session.tag)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = session.name,
                             color = OnInk,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                     if (session.goal.isNotBlank()) {
                         GoalRow(
                             goal = session.goal,
-                            textColor = OnInk,
-                            fontSize = 16.sp,
-                            modifier = Modifier.padding(top = 12.dp),
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "経過 ${elapsed}分 / 予定 ${session.plannedMinutes}分",
-                            color = OnInkMuted,
-                            fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Text(
-                            text = "${maxOf(0, elapsed - session.plannedMinutes)}分超過",
-                            color = if (rate >= 150) Warn else OnInk,
-                            fontSize = 56.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = Outline)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "あと何分やる？",
-                        color = OnInk,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Text(text = "あと何分やる？", color = OnInkMuted, style = MonoLabel)
                     Spacer(modifier = Modifier.height(12.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

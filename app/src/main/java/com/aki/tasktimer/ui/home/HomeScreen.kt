@@ -35,8 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,14 +45,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aki.tasktimer.TaskTimerApp
 import com.aki.tasktimer.data.model.Session
 import com.aki.tasktimer.domain.elapsedMinutes
+import com.aki.tasktimer.ui.component.DisplayNumber
 import com.aki.tasktimer.ui.component.GoalRow
 import com.aki.tasktimer.ui.component.PrimaryButton
 import com.aki.tasktimer.ui.component.TagChip
 import com.aki.tasktimer.ui.component.ratingSymbol
+import com.aki.tasktimer.ui.theme.Ink
 import com.aki.tasktimer.ui.theme.InkVariant
+import com.aki.tasktimer.ui.theme.Mono
+import com.aki.tasktimer.ui.theme.MonoLabel
 import com.aki.tasktimer.ui.theme.OnInk
 import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.Warn
+import com.aki.tasktimer.ui.theme.color
 import com.aki.tasktimer.ui.util.formatElapsed
 
 /**
@@ -155,41 +161,22 @@ private fun RunningHome(
     ) {
         TagChip(tag = session.tag)
 
-        Text(
-            text = session.name,
-            color = OnInk,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-
-        if (session.goal.isNotBlank()) {
-            GoalRow(goal = session.goal, modifier = Modifier.padding(top = 8.dp))
-        }
-
-        Text(
+        // 経過時間が主役。画面幅いっぱいの極太の数字にする。
+        DisplayNumber(
             text = formatElapsed(now - session.startedAt),
             color = if (isOver) Warn else OnInk,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 48.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 24.dp),
+            modifier = Modifier.padding(top = 12.dp),
         )
 
         Text(
             text = if (isOver) {
-                "予定 ${planned}分 / ${-remaining}分 超過"
+                "予定 ${planned}分 ／ ${-remaining}分 超過"
             } else {
-                "予定 ${planned}分 / 残り ${remaining}分"
+                "予定 ${planned}分 ／ 残り ${remaining}分"
             },
             color = if (isOver) Warn else OnInkMuted,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 2.dp, bottom = 16.dp),
+            style = MonoLabel,
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
         )
 
         ProgressBar(
@@ -197,6 +184,36 @@ private fun RunningHome(
             planned = planned,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        // いまのタスク。タグの色で塗りつぶした札に黒い文字で載せる。
+        Column(
+            modifier = Modifier
+                .padding(top = 20.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(session.tag.color)
+                .padding(20.dp),
+        ) {
+            Text(text = "いまのタスク", color = Ink.copy(alpha = 0.7f), style = MonoLabel)
+            Text(
+                text = session.name,
+                color = Ink,
+                fontSize = 26.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (session.goal.isNotBlank()) {
+                GoalRow(
+                    goal = session.goal,
+                    textColor = Ink,
+                    fontSize = 15.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.weight(1f))
 
@@ -208,7 +225,7 @@ private fun RunningHome(
 }
 
 /**
- * 進捗バー。ワイヤーフレームの 53%（予定内）／ 95-5（超過）を再現する。
+ * 進捗バー。予定内は白、超過ぶんは警告色で継ぎ足す。
  * total = max(elapsed, planned) とし、中立部分と超過部分を合計 1.0 になるよう按分する。
  */
 @Composable
@@ -219,8 +236,8 @@ private fun ProgressBar(elapsed: Int, planned: Int, modifier: Modifier = Modifie
 
     Box(
         modifier = modifier
-            .height(4.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .height(14.dp)
+            .clip(RoundedCornerShape(20.dp))
             .background(InkVariant),
     ) {
         Row(modifier = Modifier.fillMaxHeight()) {
@@ -228,6 +245,8 @@ private fun ProgressBar(elapsed: Int, planned: Int, modifier: Modifier = Modifie
                 modifier = Modifier
                     .fillMaxWidth(neutral)
                     .fillMaxHeight()
+                    // 超過ぶんが続くときは継ぎ目を丸めない。
+                    .clip(if (over > 0f) RectangleShape else RoundedCornerShape(20.dp))
                     .background(OnInk),
             )
             if (over > 0f) {
@@ -286,7 +305,7 @@ private fun LastRecordCard(lastFinished: Session, modifier: Modifier = Modifier)
         Text(
             text = "最後の記録",
             color = OnInkMuted,
-            fontSize = 12.sp,
+            style = MonoLabel,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,20 +313,21 @@ private fun LastRecordCard(lastFinished: Session, modifier: Modifier = Modifier)
                 text = lastFinished.name,
                 color = OnInk,
                 fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "${durationMinutes}分",
                 color = OnInkMuted,
                 fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = Mono,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = symbol,
                 color = OnInk,
                 fontSize = 14.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = Mono,
             )
         }
     }
