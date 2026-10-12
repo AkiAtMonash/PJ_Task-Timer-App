@@ -444,7 +444,7 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
 }
 
 /**
- * 候補欄。上からタグのまとまり（見出しなし。左端の帯の色と行の切れ目で見分ける）、一番下に「最近」。
+ * 候補欄。上からタグのまとまり（見出しなし。地の色と行の切れ目で見分ける）、一番下に「最近」。
  * 高さは [CANDIDATE_GRID] どおりになるように組む。候補を何個出すかの計算がそれを前提にしている。
  */
 @Composable
@@ -480,7 +480,7 @@ private fun CandidateRows(
                 row.forEach { preset ->
                     CandidateBlock(
                         text = preset.name,
-                        // 左端の帯を前回のタグの色で塗る。どれがどのタグのタスクか一目で分かる。
+                        // 地を前回のタグの色でうっすら塗る。どれがどのタグのタスクか一目で分かる。
                         accent = preset.tag.color,
                         // 詳細画面から戻ってきたとき、さっき選んだものが分かるようにする。
                         selected = preset.name == selectedName,
