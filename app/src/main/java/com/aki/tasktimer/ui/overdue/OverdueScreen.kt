@@ -138,7 +138,7 @@ fun OverdueScreen(
                             fontFamily = FontFamily.Monospace,
                         )
                         Text(
-                            text = "${rate}%",
+                            text = "${maxOf(0, elapsed - session.plannedMinutes)}分超過",
                             color = if (rate >= 150) Warn else OnInk,
                             fontSize = 56.sp,
                             fontWeight = FontWeight.SemiBold,

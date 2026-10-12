@@ -203,6 +203,8 @@ private fun RatingSummary(
     rate: Int,
     modifier: Modifier = Modifier,
 ) {
+    // 超過したら率ではなく分数で見せる。基準は超過率と同じ当初の予定。
+    val over = elapsedMinutes(session.startedAt, now) - session.plannedMinutes
     Column(modifier = modifier) {
         TagChip(tag = session.tag)
         Text(
@@ -235,7 +237,8 @@ private fun RatingSummary(
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                text = "予定 ${session.plannedMinutes}分 / ${rate}%",
+                text = "予定 ${session.plannedMinutes}分 / " +
+                    if (over > 0) "${over}分超過" else "${rate}%",
                 color = if (rate >= 150) Warn else OnInkMuted,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
