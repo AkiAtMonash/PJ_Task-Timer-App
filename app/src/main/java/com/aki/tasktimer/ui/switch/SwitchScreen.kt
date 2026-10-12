@@ -2,7 +2,10 @@ package com.aki.tasktimer.ui.switch
 
 import android.content.res.Configuration
 import android.widget.Toast
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +40,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aki.tasktimer.TaskTimerApp
+import com.aki.tasktimer.data.calendar.hasCalendarPermission
+import com.aki.tasktimer.data.calendar.loadDaySchedule
 import com.aki.tasktimer.data.model.Rating
 import com.aki.tasktimer.data.model.Session
 import com.aki.tasktimer.data.model.Tag
@@ -70,6 +77,7 @@ import com.aki.tasktimer.ui.component.CandidateBlock
 import com.aki.tasktimer.ui.component.Pill
 import com.aki.tasktimer.ui.component.PrimaryButton
 import com.aki.tasktimer.ui.component.RatingSelector
+import com.aki.tasktimer.ui.component.SecondaryButton
 import com.aki.tasktimer.ui.component.TagChip
 import com.aki.tasktimer.ui.theme.InkVariant
 import com.aki.tasktimer.ui.theme.OnInk
@@ -101,6 +109,7 @@ fun SwitchScreen(
                     }
                 }
             },
+            loadSchedule = { app.loadDaySchedule() },
         )
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -347,8 +356,9 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
 /**
  * 詳細画面。選んだ名前のタグ・ゴール・予定時間を確かめて開始する。
  * 候補を押して来たときは前回の値が埋まっているので、直すものが無ければ「開始する」だけ。
- * 下に寄せて並べる。いちばん直す予定時間（3 回に 1 回は前回と違う）が開始ボタンのすぐ上に来る。
- * キーボードが出ている間だけスクロールできる（出ていなければ 1 画面に収まる）。
+ * 入力は下に寄せて並べる。いちばん直す予定時間（3 回に 1 回は前回と違う）が開始ボタンのすぐ上に来る。
+ * 上の空きには今日のタスクと予定を出す。朝に立てた予定を、次を決めるその場で思い出せるように。
+ * キーボードが出ている間は予定の欄が縮み、それでも足りなければ入力がスクロールできる。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -356,14 +366,28 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val draft = state.draft
+    val context = LocalContext.current
+    var calendarPermitted by remember { mutableStateOf(context.hasCalendarPermission()) }
+    val askCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        calendarPermitted = granted
+        if (granted) viewModel.refreshSchedule()
+    }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        Column(
-            verticalArrangement = Arrangement.Bottom,
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-        ) {
+        // 入力の高さを先に確保し、残りを予定に回す（Column は weight の無いほうを先に測る）。
+        Column(modifier = Modifier.weight(1f)) {
+        Box(contentAlignment = Alignment.BottomStart, modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 14.dp)) {
+            if (!calendarPermitted) {
+                // 許可は頼まれて出すものなので、ここで押されるまで聞かない。断られてもタスクは始められる。
+                SecondaryButton(
+                    text = "今日の予定をここに出す",
+                    onClick = { askCalendar.launch(Manifest.permission.READ_CALENDAR) },
+                )
+            } else {
+                state.schedule?.let { ScheduleView(it, modifier = Modifier.fillMaxSize()) }
+            }
+        }
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             Text(
                 text = draft.name,
                 color = OnInk,
@@ -420,6 +444,7 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
+        }
         }
 
         // 音符は右。右手の親指が届く側に置く（Aki の指定）。縦は開始ボタンと同じ高さに揃える。

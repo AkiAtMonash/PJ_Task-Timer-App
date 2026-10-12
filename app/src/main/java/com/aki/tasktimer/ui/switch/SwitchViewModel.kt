@@ -9,6 +9,7 @@ import com.aki.tasktimer.data.model.TaskPreset
 import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
 import com.aki.tasktimer.domain.CandidateSections
+import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.FREQUENT_MIN_USES
 import com.aki.tasktimer.domain.RECENT_CANDIDATE_COUNT
 import com.aki.tasktimer.domain.buildCandidateSections
@@ -46,6 +47,8 @@ data class SwitchUiState(
     val rating: Rating = Rating.NORMAL,
     val ratingNote: String = "",
     val draft: TaskDraft = TaskDraft(),
+    /** 詳細画面の上に出す今日のタスクと予定。カレンダーの許可が無い間は null */
+    val schedule: DaySchedule? = null,
     /** 音符ボタン。押してあるときだけ、開始と同時に Musicolet に再生を指示する。
      *  TaskDraft ではなくここに置くのは、候補を選ぶと下書きが丸ごと入れ替わって消えてしまうため。 */
     val playMusic: Boolean = false,
@@ -68,6 +71,8 @@ class SwitchViewModel(
     private val presetRepository: PresetRepository,
     /** 開始できたときに音楽を鳴らす。画面側が Musicolet への指示を差し込む。 */
     private val startMusic: () -> Unit = {},
+    /** 今日のタスクと予定を読む。許可が無ければ null。画面側がスマホのカレンダーの読み取りを差し込む。 */
+    private val loadSchedule: suspend () -> DaySchedule? = { null },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -89,6 +94,17 @@ class SwitchViewModel(
                 presetRepository.observeRecentTaskPresets(FREQUENT_MIN_USES, RECENT_CANDIDATE_COUNT),
             ) { presets, recent -> buildCandidateSections(presets, recent) }
                 .collect { candidates -> _uiState.update { it.copy(candidates = candidates) } }
+        }
+    }
+
+    /**
+     * 今日の予定を読み直す。詳細画面に入るたびに呼ぶ（「いま」の位置が時間で動くため）。
+     * 読めなくても何も言わない。予定は判断の助けで、無くてもタスクは始められる。
+     */
+    fun refreshSchedule() {
+        viewModelScope.launch {
+            val schedule = runCatching { loadSchedule() }.getOrNull()
+            _uiState.update { it.copy(schedule = schedule) }
         }
     }
 
@@ -124,12 +140,14 @@ class SwitchViewModel(
                 ),
             )
         }
+        refreshSchedule()
     }
 
     /** 候補に無い名前を打ってキーボードの「次へ」を押したとき。名前が空なら進ませない。 */
     fun confirmName() {
         if (_uiState.value.draft.name.isBlank()) return
         _uiState.update { it.copy(step = SwitchStep.DETAIL) }
+        refreshSchedule()
     }
 
     fun setName(name: String) =

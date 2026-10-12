@@ -24,6 +24,9 @@
     <!-- 他のアプリの上に覆いを出す（Phase 5）。ユーザーが設定画面で許可する必要がある。 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- 詳細画面に今日の予定を出す（2026-10-12）。実行時に許可が要る。断られても予定が出ないだけ。 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- 再起動後の期限の予約し直し。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
