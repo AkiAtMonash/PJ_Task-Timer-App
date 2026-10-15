@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>横画面の候補 3案</title>
+<style>
+/* Hallmark · redesign: TaskTimer「次は何をする？」(候補画面) · landscape · theme: locked (ui/theme/Color.kt)
+ * pre-emit critique: P4 H4 E4 S5 R5 V4
+ * 1 枠 = Pixel 9a 横画面 1089 × 485 dp（1px = 1dp）。上 24dp ステータスバー、下 16dp ジェスチャーバー。
+ * 候補は実機の記録（2 回以上使った 41 件）を使い、アプリと同じ「入りきらないものは使用回数の少ない順に落とす」計算で並べている。
+ */
+@font-face { font-family: "Space Mono"; src: url("../app/src/main/res/font/space_mono_regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Space Grotesk"; src: url("../app/src/main/res/font/space_grotesk.ttf"); font-weight: 300 700; }
+:root {
+  --ink: #131313; --on-ink: #FFFFFF; --muted: #949494; --outline: #949494;
+  --t-sleep: #C0A1E4; --t-uni: #DFCA7D; --t-job: #E3928B; --t-hobby: #85B4F0; --t-chore: #E9A679; --t-me: #88CA95;
+  --page: #26272b; --page-ink: #e9e9ec; --page-muted: #a9abb2;
+  --font-mono: "Space Mono", "Noto Sans JP", monospace;
+  --font-body: "Space Grotesk", "Noto Sans JP", sans-serif;
+}
+html, body { overflow-x: clip; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--page-ink); font: 14px/1.6 var(--font-body); padding: 32px 16px 64px; }
+header, section { max-width: 1089px; margin: 0 auto; }
+header h1 { font-size: 20px; }
+header p, section > p { color: var(--page-muted); font-size: 13px; margin-top: 4px; }
+section { margin-top: 40px; }
+section h2 { font-size: 18px; }
+section > p { margin: 2px 0 10px; }
+.fit { width: 100%; aspect-ratio: 1089 / 485; position: relative; overflow: hidden; border-radius: 18px; }
+.scr { position: absolute; top: 0; left: 0; width: 1089px; height: 485px; transform-origin: 0 0; background: var(--ink); color: var(--on-ink); }
+.body { position: absolute; top: 24px; bottom: 16px; left: 0; right: 0; padding: 24px 16px; display: flex; flex-direction: column; }
+.q { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+.lbl { font: 12px var(--font-mono); letter-spacing: 1.2px; color: var(--muted); height: 22px; }
+.field { height: 56px; flex: none; border: 1px solid var(--outline); border-radius: 4px; display: flex; align-items: center; padding: 0 16px; color: var(--muted); font-size: 16px; }
+.grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.groups { display: flex; flex-direction: column; gap: 12px; }
+.rows { display: flex; flex-direction: column; gap: 8px; }
+.row { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; }
+.blk { height: 44px; border-radius: 20px; padding: 0 12px; display: flex; align-items: center; color: var(--ink); font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.blk span { overflow: hidden; text-overflow: ellipsis; }
+.push { flex: 1; }
+.count { position: absolute; right: 12px; bottom: 6px; font: 11px var(--font-mono); color: var(--muted); }
+
+/* B 左右分割 */
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; }
+.split .left { display: flex; flex-direction: column; min-height: 0; }
+.split .left .q { font-size: 22px; line-height: 1.3; }
+
+/* C 列（レーン） */
+.lanes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.lane { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+.bottom { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.bottom .field { flex: 1; }
+.bottom .lbl { height: auto; margin: 0 4px 0 8px; }
+.bottom .blk { width: 190px; flex: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>「次は何をする？」の横画面 3 案</h1>
+  <p>候補は実機の記録（2 回以上使った名前 41 件）。どれもスクロールはせず、入りきらない分は今と同じく使用回数の少ない順に落とします。右下の数字が画面に出る候補の数。</p>
+</header>
+
+<section>
+  <h2>今の横画面（コードから再現）</h2>
+  <p>縦画面と同じ 3 列のまま、使える高さが縦画面の 3 分の 1 ほどになるので、候補の大半が落ちる。札が横に間延びする。</p>
+  <div class="fit"><div class="scr" data-layout="now"></div></div>
+</section>
+
+<section>
+  <h2>A　6 列に広げる</h2>
+  <p>並べ方は縦画面と同じ（上にタグのまとまり、下に入力）。列を 6 つに増やし、「最近」は入力欄の横に並べて縦を空ける。</p>
+  <div class="fit"><div class="scr" data-layout="a"></div></div>
+</section>
+
+<section>
+  <h2>B　左右分割</h2>
+  <p>左に問いかけ・「最近」・入力欄、右の 7 割を候補だけに使う。ホームや評価画面の横向きと同じ「左右に分ける」型。</p>
+  <div class="fit"><div class="scr" data-layout="b"></div></div>
+</section>
+
+<section>
+  <h2>C　タグごとの列</h2>
+  <p>タグのまとまりを横に 6 本の列として並べる。どのタグの列かは色でわかる。各タグの上位が必ず出るので、少ないタグの候補も落ちにくい。</p>
+  <div class="fit"><div class="scr" data-layout="c"></div></div>
+</section>
+
+<script>
+const TAG = { Sleep: 'sleep', 'Uni Study': 'uni', 'Job Hunting': 'job', Hobby: 'hobby', Chore: 'chore', 'For Myself': 'me' };
+const ORDER = ['Sleep', 'Uni Study', 'Job Hunting', 'Hobby', 'Chore', 'For Myself'];
+// 実機の task_presets（2 回以上）。使用回数順。
+const PRESETS = `休憩|Hobby|89,寝る|Sleep|46,支度|Chore|34,ジム！！！|For Myself|33,日報作成|For Myself|29,風呂|Chore|25,卒論|Uni Study|21,昼飯|Chore|19,セブンバイト|Chore|17,晩飯|Chore|16,朝飯|Chore|14,ランニング|For Myself|12,帰宅|Chore|10,移動|Chore|7,もう一度確認|For Myself|6,図書館へ移動して朝飯|Chore|6,寝支度|Chore|6,理解しながらコードを走らせていく。|For Myself|5,確認|For Myself|4,ゼミ|Uni Study|4,テニスコーチ|For Myself|4,N1音声|For Myself|4,超過機能できたかな|Hobby|3,昼寝|Sleep|3,帰宅して晩飯|Chore|3,ITパスポート勉強|Job Hunting|3,図書館へ行って救急医療|For Myself|2,救急医療高久先生に渡すやつ作る|For Myself|2,図書館行って朝飯|Chore|2,歯磨き|Chore|2,帰宅して朝飯|Chore|2,帰宅してシャワー|Chore|2,経済史C|Uni Study|2,双日動画見る|Job Hunting|2,基礎ゼミ|Uni Study|2,帰宅して風呂|Chore|2,一橋祭説明会|For Myself|2,タイムログ修整|For Myself|2,支出ダッシュボード作成|For Myself|2,テニスの練習考える。|For Myself|2,一橋祭隼人のあれ参考にして俺等も作ろう。|For Myself|2`
+  .split(',').map((s, i) => { const [name, tag, n] = s.split('|'); return { name, tag, n: +n, i }; });
+const RECENT = [{ name: 'マイクラ', tag: 'Hobby' }, { name: 'claudeが作業中', tag: 'For Myself' }];
+const groupsOf = list => ORDER.map(t => list.filter(p => p.tag === t)).filter(g => g.length);
+
+// アプリの candidateSectionsHeightDp / fitCandidateSections と同じ計算。
+function height(groups, recent, cols) {
+  const rows = c => { const r = Math.ceil(c / cols); return r * 44 + (r - 1) * 8; };
+  const parts = groups.map(g => rows(g.length)).concat(recent ? [22 + rows(recent)] : []);
+  return parts.length ? parts.reduce((a, b) => a + b, 0) + (parts.length - 1) * 12 : 0;
+}
+function fit(avail, cols, recentCount) {
+  let list = PRESETS.slice();
+  while (list.length && height(groupsOf(list), recentCount, cols) > avail) {
+    const least = list.reduce((a, b) => (b.n < a.n || (b.n === a.n && b.i > a.i)) ? b : a);
+    list = list.filter(p => p !== least);
+  }
+  return groupsOf(list);
+}
+const blk = p => `<div class="blk" style="background:var(--t-${TAG[p.tag]})"><span>${p.name}</span></div>`;
+const rowsHtml = (items, cols) => {
+  let h = '';
+  for (let i = 0; i < items.length; i += cols) h += `<div class="row" style="--cols:${cols}">${items.slice(i, i + cols).map(blk).join('')}</div>`;
+  return `<div class="rows">${h}</div>`;
+};
+const gridHtml = (groups, cols, withRecent) =>
+  `<div class="groups">${groups.map(g => rowsHtml(g, cols)).join('')}</div>` +
+  (withRecent ? `<div class="push"></div><div class="lbl">最近</div>${rowsHtml(RECENT, cols)}` : '');
+const shown = groups => groups.flat().length;
+
+function render(scr) {
+  const L = scr.dataset.layout;
+  const body = document.createElement('div');
+  body.className = 'body';
+  scr.appendChild(body);
+  let n = 0;
+  if (L === 'now' || L === 'a') {
+    const cols = L === 'now' ? 3 : 6;
+    body.innerHTML = `<div class="q">次は何をする？</div><div class="grid"></div>` +
+      (L === 'now'
+        ? `<div style="height:12px"></div><div class="field">タスク名</div>`
+        : `<div class="bottom"><div class="field">タスク名</div><span class="lbl">最近</span>${RECENT.map(blk).join('')}</div>`);
+    const grid = body.querySelector('.grid');
+    const g = fit(grid.clientHeight, cols, L === 'now' ? RECENT.length : 0);
+    grid.innerHTML = gridHtml(g, cols, L === 'now');
+    n = shown(g);
+  } else if (L === 'b') {
+    body.innerHTML = `<div class="split"><div class="left"><div class="q">次は<br>何をする？</div><div class="push"></div>
+      <div class="lbl">最近</div>${rowsHtml(RECENT, 1)}<div style="height:12px"></div><div class="field">タスク名</div></div>
+      <div class="grid"></div></div>`;
+    const grid = body.querySelector('.grid');
+    const g = fit(grid.clientHeight, 4, 0);
+    grid.innerHTML = gridHtml(g, 4, false);
+    n = shown(g);
+  } else {
+    body.innerHTML = `<div class="q">次は何をする？</div><div class="lanes"></div>
+      <div class="bottom"><div class="field">タスク名</div><span class="lbl">最近</span>${RECENT.map(blk).join('')}</div>`;
+    const lanes = body.querySelector('.lanes');
+    const per = Math.floor((lanes.clientHeight + 8) / 52);
+    const g = ORDER.map(t => PRESETS.filter(p => p.tag === t).slice(0, per));
+    lanes.innerHTML = g.map(items => `<div class="lane">${items.map(blk).join('')}</div>`).join('');
+    n = shown(g);
+  }
+  scr.insertAdjacentHTML('beforeend', `<div class="count">候補 ${n} / 41 件</div>`);
+}
+document.querySelectorAll('.scr').forEach(render);
+const scale = () => document.querySelectorAll('.fit').forEach(f => { f.firstElementChild.style.transform = `scale(${f.clientWidth / 1089})`; });
+new ResizeObserver(scale).observe(document.body);
+</script>
+</body>
+</html>

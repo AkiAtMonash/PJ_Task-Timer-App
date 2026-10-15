@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalConfiguration
@@ -91,6 +92,9 @@ import com.aki.tasktimer.ui.util.formatElapsed
 
 /** 候補欄の寸法。何個入るかの計算と、実際に描く大きさの両方にこれを使う（ずれると溢れる）。 */
 private val CANDIDATE_GRID = CandidateGridSpec()
+
+/** 横画面の候補欄。右の 7 割を候補だけに使うので 4 列にする（mockups/landscape-candidates.html の B 案）。 */
+private val CANDIDATE_GRID_LANDSCAPE = CandidateGridSpec(columns = 4)
 
 @Composable
 fun SwitchScreen(
@@ -319,6 +323,52 @@ private fun RatingChoice(
 @Composable
 private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val onSelect: (TaskPreset) -> Unit = { preset ->
+        keyboard?.hide()
+        viewModel.selectPreset(preset)
+    }
+
+    // 横画面は縦が縦画面の 3 分の 1 ほどしかなく、縦積みのままだと候補が 41 件中 6 件まで削られる。
+    // 左に問いかけ・「最近」・入力欄、右の 7 割を候補だけに使う（2026-10-16 Aki の選択）。
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        Row(
+            modifier = Modifier.fillMaxSize().imePadding(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Column(modifier = Modifier.width(300.dp).fillMaxHeight()) {
+                // キーボードが出て縦が足りないときは問いかけから削る。入力欄は最後まで見せる。
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                    Text(
+                        text = "次は\n何をする？",
+                        color = OnInk,
+                        fontSize = 22.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (state.candidates.recent.isNotEmpty()) {
+                    CandidateLabel("最近")
+                    CandidateRows(state.candidates.recent, state.draft.name, onSelect, CANDIDATE_GRID.copy(columns = 1))
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                NameField(state, viewModel, keyboard)
+            }
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                val available = maxHeight.value
+                val groupsOnly = state.candidates.copy(recent = emptyList())
+                val candidates = remember(groupsOnly, available) {
+                    fitCandidateSections(groupsOnly, available, CANDIDATE_GRID_LANDSCAPE)
+                }
+                CandidateSectionsView(
+                    sections = candidates,
+                    selectedName = state.draft.name,
+                    onSelect = onSelect,
+                    spec = CANDIDATE_GRID_LANDSCAPE,
+                )
+            }
+        }
+        return
+    }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Text(
@@ -339,29 +389,32 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             CandidateSectionsView(
                 sections = candidates,
                 selectedName = state.draft.name,
-                onSelect = { preset ->
-                    keyboard?.hide()
-                    viewModel.selectPreset(preset)
-                },
+                onSelect = onSelect,
             )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = state.draft.name,
-            onValueChange = viewModel::setName,
-            label = { Text("タスク名") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(
-                onNext = {
-                    if (state.draft.name.isNotBlank()) keyboard?.hide()
-                    viewModel.confirmName()
-                },
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        NameField(state, viewModel, keyboard)
     }
+}
+
+/** 候補に無い名前を打つ欄。キーボード右下の「次へ」で詳細画面へ進む。 */
+@Composable
+private fun NameField(state: SwitchUiState, viewModel: SwitchViewModel, keyboard: SoftwareKeyboardController?) {
+    OutlinedTextField(
+        value = state.draft.name,
+        onValueChange = viewModel::setName,
+        label = { Text("タスク名") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(
+            onNext = {
+                if (state.draft.name.isNotBlank()) keyboard?.hide()
+                viewModel.confirmName()
+            },
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
@@ -488,17 +541,18 @@ private fun CandidateSectionsView(
     sections: CandidateSections,
     selectedName: String,
     onSelect: (TaskPreset) -> Unit,
+    spec: CandidateGridSpec = CANDIDATE_GRID,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Column(verticalArrangement = Arrangement.spacedBy(CANDIDATE_GRID.sectionGapDp.dp)) {
-            sections.groups.forEach { group -> CandidateRows(group, selectedName, onSelect) }
+        Column(verticalArrangement = Arrangement.spacedBy(spec.sectionGapDp.dp)) {
+            sections.groups.forEach { group -> CandidateRows(group, selectedName, onSelect, spec) }
         }
         if (sections.recent.isNotEmpty()) {
-            if (sections.groups.isNotEmpty()) Spacer(modifier = Modifier.height(CANDIDATE_GRID.sectionGapDp.dp))
+            if (sections.groups.isNotEmpty()) Spacer(modifier = Modifier.height(spec.sectionGapDp.dp))
             // 余った高さはここに寄せて、「最近」を入力欄のすぐ上に置く。
             Spacer(modifier = Modifier.weight(1f))
             CandidateLabel("最近")
-            CandidateRows(sections.recent, selectedName, onSelect)
+            CandidateRows(sections.recent, selectedName, onSelect, spec)
         }
     }
 }
@@ -508,10 +562,11 @@ private fun CandidateRows(
     items: List<TaskPreset>,
     selectedName: String,
     onSelect: (TaskPreset) -> Unit,
+    spec: CandidateGridSpec = CANDIDATE_GRID,
 ) {
-    val gap = CANDIDATE_GRID.gapDp.dp
+    val gap = spec.gapDp.dp
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        items.chunked(CANDIDATE_GRID.columns).forEach { row ->
+        items.chunked(spec.columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { preset ->
                     CandidateBlock(
@@ -521,12 +576,12 @@ private fun CandidateRows(
                         // 詳細画面から戻ってきたとき、さっき選んだものが分かるようにする。
                         selected = preset.name == selectedName,
                         onClick = { onSelect(preset) },
-                        height = CANDIDATE_GRID.blockHeightDp.dp,
+                        height = spec.blockHeightDp.dp,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 // 行が埋まらないとき残りが横いっぱいに伸びないよう、空きマスで幅を揃える。
-                repeat(CANDIDATE_GRID.columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                repeat(spec.columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
