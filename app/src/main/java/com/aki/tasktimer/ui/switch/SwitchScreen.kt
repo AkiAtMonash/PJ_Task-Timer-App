@@ -272,9 +272,17 @@ private fun RatingChoice(
             horizontal = horizontalSelector,
         )
 
+        val canProceed = state.rating == Rating.NORMAL || state.ratingNote.isNotBlank()
+        val proceed = {
+            if (canProceed && !state.isSaving) {
+                keyboard?.hide()
+                viewModel.confirmRating()
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
-        // 1 行固定。キーボードの右下ボタン（完了）で入力を終えてキーボードを閉じる。
-        // ◯/✕ は理由が必須、△ は任意（空なら「特に無し」になる）。
+        // 1 行固定。キーボードの右下ボタン（次へ）で「次へ」ボタンと同じく次の画面へ進む（タスク名の欄と同じ）。
+        // ◯/✕ は理由が必須、△ は任意（空なら「特に無し」になる）。理由が空のうちは進まない。
         OutlinedTextField(
             value = state.ratingNote,
             onValueChange = viewModel::setRatingNote,
@@ -288,14 +296,13 @@ private fun RatingChoice(
                 )
             },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { proceed() }),
             modifier = Modifier.fillMaxWidth(),
         )
 
         Spacer(modifier = Modifier.weight(1f))
 
-        val canProceed = state.rating == Rating.NORMAL || state.ratingNote.isNotBlank()
         PrimaryButton(
             text = "次へ",
             onClick = viewModel::confirmRating,
