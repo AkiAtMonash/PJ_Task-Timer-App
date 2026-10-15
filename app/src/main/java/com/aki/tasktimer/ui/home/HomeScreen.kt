@@ -3,6 +3,9 @@ package com.aki.tasktimer.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.Manifest
+import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -34,7 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +94,11 @@ fun HomeScreen(
         }
     }
 
+    val session = uiState.runningSession
+    // 横画面の計測中は右側をタグの色で上から塗る（mockups/landscape-home.html の C 案、2026-10-16 Aki の選択）。
+    val poster = session != null &&
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -104,7 +115,8 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Outlined.Settings,
                             contentDescription = "設定",
-                            tint = OnInkMuted,
+                            // タグの色の上では灰色が沈むので、札の文字と同じ黒にする。
+                            tint = if (poster) Ink.copy(alpha = 0.7f) else OnInkMuted,
                         )
                     }
                 }
@@ -124,8 +136,14 @@ fun HomeScreen(
             }
         },
     ) { innerPadding ->
-        val session = uiState.runningSession
-        if (session != null) {
+        if (session != null && poster) {
+            RunningHomeLandscape(
+                session = session,
+                now = uiState.now,
+                onSwitch = onStart,
+                contentPadding = innerPadding,
+            )
+        } else if (session != null) {
             RunningHome(
                 session = session,
                 now = uiState.now,
@@ -168,16 +186,7 @@ private fun RunningHome(
             modifier = Modifier.padding(top = 12.dp),
         )
 
-        Text(
-            text = if (isOver) {
-                "予定 ${planned}分 ／ ${-remaining}分 超過"
-            } else {
-                "予定 ${planned}分 ／ 残り ${remaining}分"
-            },
-            color = if (isOver) Warn else OnInkMuted,
-            style = MonoLabel,
-            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-        )
+        PlanStatus(planned = planned, remaining = remaining)
 
         ProgressBar(
             elapsed = elapsed,
@@ -222,6 +231,109 @@ private fun RunningHome(
         // ボタンの言葉は「終了する」（2026-09-10 Aki の希望）。押しても評価 → 次のタスクへ進むだけで、記録は止まらない。
         PrimaryButton(text = "タスクを終了する", onClick = onSwitch)
     }
+}
+
+/**
+ * 横画面の計測中。縦が 400dp ほどしかないので縦積みをやめ、
+ * 左に時間と終了ボタン、右の 4 割にタグの色で塗った札（いまのタスク）を置く。
+ * 札は画面の端まで塗るため、Scaffold の余白は左右の列それぞれで受け取る。
+ */
+@Composable
+private fun RunningHomeLandscape(
+    session: Session,
+    now: Long,
+    onSwitch: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val elapsed = elapsedMinutes(session.startedAt, now)
+    val planned = session.totalPlannedMinutes
+    val remaining = planned - elapsed
+    val isOver = remaining < 0
+    val direction = LocalLayoutDirection.current
+    val top = contentPadding.calculateTopPadding()
+    val bottom = contentPadding.calculateBottomPadding()
+
+    Row(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(0.62f)
+                .fillMaxHeight()
+                .padding(start = contentPadding.calculateStartPadding(direction), top = top, bottom = bottom)
+                .padding(start = 16.dp, end = 32.dp, top = 4.dp, bottom = 16.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                // 予定とバーを測った残りの高さに収まる大きさにする（DisplayNumber が高さも見る）。
+                DisplayNumber(
+                    text = formatElapsed(now - session.startedAt),
+                    color = if (isOver) Warn else OnInk,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                PlanStatus(planned = planned, remaining = remaining)
+                ProgressBar(elapsed = elapsed, planned = planned, modifier = Modifier.fillMaxWidth())
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            PrimaryButton(text = "タスクを終了する", onClick = onSwitch)
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(0.38f)
+                .fillMaxHeight()
+                .background(session.tag.color)
+                .padding(top = top, end = contentPadding.calculateEndPadding(direction), bottom = bottom)
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = session.tag.label.uppercase(),
+                color = Ink,
+                fontSize = 13.sp,
+                fontFamily = Mono,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = session.name,
+                color = Ink,
+                fontSize = 34.sp,
+                lineHeight = 42.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (session.goal.isNotBlank()) {
+                GoalRow(
+                    goal = session.goal,
+                    textColor = Ink,
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+            Text(
+                text = "いまのタスク",
+                color = Ink.copy(alpha = 0.7f),
+                style = MonoLabel,
+                modifier = Modifier.padding(top = 18.dp),
+            )
+        }
+    }
+}
+
+/** 経過時間の下に添える「予定 ○分 ／ 残り ○分」。超過したら警告色で超過分を出す。 */
+@Composable
+private fun PlanStatus(planned: Int, remaining: Int) {
+    val isOver = remaining < 0
+    Text(
+        text = if (isOver) {
+            "予定 ${planned}分 ／ ${-remaining}分 超過"
+        } else {
+            "予定 ${planned}分 ／ 残り ${remaining}分"
+        },
+        color = if (isOver) Warn else OnInkMuted,
+        style = MonoLabel,
+        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+    )
 }
 
 /**

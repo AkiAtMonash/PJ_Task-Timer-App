@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>横画面ホーム 3案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+JP:wght@400;700&family=Space+Grotesk:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · redesign: TaskTimer home (running) · landscape · theme: locked (ui/theme/Color.kt, The Verge 風 B 案)
+ * pre-emit critique: P4 H5 E4 S5 R5 V4
+ * 1 枠 = Pixel 9a 横画面 1089 × 485 dp（1px = 1dp）。上 24dp はステータスバー分の空き、その下 48dp が設定の歯車の段。
+ */
+/* アプリに同梱している書体をそのまま読む（ネットが無くても実機と同じ字形になる） */
+@font-face { font-family: "Anton"; src: url("../app/src/main/res/font/anton_regular.ttf"); }
+@font-face { font-family: "Space Mono"; src: url("../app/src/main/res/font/space_mono_regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Space Mono"; src: url("../app/src/main/res/font/space_mono_bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Space Grotesk"; src: url("../app/src/main/res/font/space_grotesk.ttf"); font-weight: 300 700; }
+:root {
+  --ink: #131313;         /* Ink */
+  --ink-variant: #2D2D2D;  /* InkVariant */
+  --on-ink: #FFFFFF;       /* OnInk */
+  --muted: #949494;        /* OnInkMuted */
+  --accent: #3CFFD0;       /* Accent */
+  --on-accent: #000000;    /* OnAccent */
+  --warn: #FF8A6B;         /* Warn */
+  --tag: #88CA95;          /* Tag.FOR_MYSELF */
+  --page: #26272b;
+  --page-ink: #e9e9ec;
+  --page-muted: #a9abb2;
+  --font-display: "Anton", sans-serif;
+  --font-mono: "Space Mono", "Noto Sans JP", monospace;
+  --font-body: "Space Grotesk", "Noto Sans JP", sans-serif;
+}
+html, body { overflow-x: clip; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--page-ink); font: 14px/1.6 var(--font-body); padding: 32px 16px 64px; }
+header, section { max-width: 1089px; margin: 0 auto; }
+header h1 { font-size: 20px; }
+header p { color: var(--page-muted); font-size: 13px; margin-top: 4px; }
+.toggle { margin-top: 12px; display: flex; gap: 8px; }
+.toggle button { font: 700 13px var(--font-mono); padding: 6px 14px; border-radius: 20px; border: 1px solid var(--page-muted); background: none; color: var(--page-ink); cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+section { margin-top: 40px; }
+section h2 { font-size: 18px; }
+section > p { color: var(--page-muted); font-size: 13px; margin: 2px 0 10px; }
+
+/* 枠を画面幅に合わせて縮める */
+.fit { width: 100%; aspect-ratio: 1089 / 485; position: relative; overflow: hidden; border-radius: 18px; }
+.scr { position: absolute; top: 0; left: 0; width: 1089px; height: 485px; transform-origin: 0 0;
+  background: var(--ink); color: var(--on-ink); font-family: var(--font-body); font-variant-numeric: tabular-nums; }
+.gear { position: absolute; top: 24px; right: 4px; width: 48px; height: 48px; display: grid; place-items: center; color: var(--muted); }
+.gear svg { width: 24px; height: 24px; }
+.body { position: absolute; top: 72px; left: 0; right: 0; bottom: 0; padding: 4px 16px 16px; }
+
+.chip { align-self: flex-start; display: inline-block; font: 700 12px var(--font-mono); letter-spacing: 1.5px; color: var(--ink); background: var(--tag); border-radius: 20px; padding: 3px 12px; }
+.num { font-family: var(--font-display); line-height: 1; color: var(--on-ink); }
+.stat { font: 12px var(--font-mono); letter-spacing: 1.2px; color: var(--muted); }
+.bar { height: 14px; border-radius: 20px; background: var(--ink-variant); overflow: hidden; display: flex; }
+.bar i { display: block; height: 100%; background: var(--on-ink); width: 50%; border-radius: 20px; }
+.bar b { display: none; height: 100%; background: var(--warn); }
+.lbl { font: 12px var(--font-mono); letter-spacing: 1.2px; color: rgb(19 19 19 / .7); }
+.name { font-weight: 700; color: var(--ink); }
+.goal { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 15px; }
+.goal svg { width: 12px; height: 12px; flex: none; }
+.btn { display: grid; place-items: center; height: 50px; border-radius: 24px; background: var(--accent); color: var(--on-accent);
+  font: 700 14px var(--font-mono); letter-spacing: 1.5px; white-space: nowrap; }
+
+/* 超過時 */
+.over .num, .over .stat { color: var(--warn); }
+.over .bar i { width: 80%; border-radius: 0; }
+.over .bar b { display: block; width: 20%; }
+.s-over { display: none; } .over .s-over { display: inline; } .over .s-ok { display: none; }
+
+/* ── A 左右分割 ───────────────────── */
+.a .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.a .l { display: flex; flex-direction: column; }
+.a .num { font-size: 196px; margin-top: 12px; }
+.a .stat { margin: 6px 0 14px; }
+.a .r { display: flex; flex-direction: column; gap: 16px; }
+.a .card { flex: 1; min-height: 0; background: var(--tag); border-radius: 24px; padding: 20px; display: flex; flex-direction: column; }
+.a .name { font-size: 26px; line-height: 32px; margin-top: 6px; }
+.a .goal { margin-top: 8px; }
+
+/* ── B 数字＋下段レール ─────────────── */
+.b .body { display: flex; flex-direction: column; }
+.b .top { display: flex; align-items: flex-end; gap: 28px; margin-top: -4px; }
+.b .num { font-size: 210px; }
+.b .side { display: flex; flex-direction: column; gap: 14px; padding-bottom: 10px; }
+.b .side .big { font: 700 30px/1.2 var(--font-mono); color: var(--on-ink); letter-spacing: 0; }
+.b .over .side .big, .over.b .side .big { color: var(--warn); }
+.b .bar { margin-top: 16px; }
+.b .rail { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; height: 74px; }
+.b .band { background: var(--tag); border-radius: 24px; padding: 0 22px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.b .name { font-size: 22px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b .goal { font-size: 14px; }
+.b .btn { height: 74px; }
+
+/* ── C ポスター ─────────────────────── */
+.c .gear { color: rgb(19 19 19 / .7); }
+.c .body { top: 72px; right: 400px; display: flex; flex-direction: column; padding-right: 32px; }
+.c .num { font-size: 200px; margin-top: 4px; }
+.c .stat { margin: 6px 0 14px; }
+.c .btn { margin-top: auto; }
+.c .poster { position: absolute; top: 0; right: 0; bottom: 0; width: 400px; background: var(--tag); padding: 72px 32px 24px; display: flex; flex-direction: column; }
+.c .poster .tagname { font: 700 13px var(--font-mono); letter-spacing: 2px; color: var(--ink); }
+.c .name { font-size: 34px; line-height: 42px; margin-top: auto; }
+.c .goal { margin-top: 12px; font-size: 16px; }
+.c .poster .lbl { margin-top: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ホーム（計測中）の横画面 3 案</h1>
+  <p>色・書体・部品は今のまま（The Verge 風）。並べ方だけを変えています。1 枠 = Pixel 9a の横画面。</p>
+  <div class="toggle" role="group" aria-label="表示する状態">
+    <button type="button" aria-pressed="true" data-state="ok">予定内</button>
+    <button type="button" aria-pressed="false" data-state="over">超過</button>
+  </div>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Zm7.4-3.2c0-.4 0-.8-.1-1.2l2-1.6-2-3.4-2.4.9a7.6 7.6 0 0 0-2-1.2L14.5 3h-4l-.4 2.5c-.7.3-1.4.7-2 1.2L5.7 5.8l-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9c.6.5 1.3.9 2 1.2l.4 2.5h4l.4-2.5c.7-.3 1.4-.7 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"/></symbol>
+  <symbol id="goal" viewBox="0 0 12 12"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="6" cy="6" r="5.2"/><path d="M6 .8v2.9M6 8.3v2.9M.8 6h2.9M8.3 6h2.9"/></g></symbol>
+</svg>
+
+<section>
+  <h2>A　左右分割</h2>
+  <p>左に「時間」、右に「いまのタスク」と終了ボタン。評価画面の横向きと同じ分け方で、画面どうしの揃いがいちばん良い。</p>
+  <div class="fit"><div class="scr a">
+    <div class="gear"><svg><use href="#gear"/></svg></div>
+    <div class="body">
+      <div class="l">
+        <span class="chip">FOR MYSELF</span>
+        <div class="num">15:11</div>
+        <div class="stat"><span class="s-ok">予定 30分 ／ 残り 15分</span><span class="s-over">予定 30分 ／ 8分 超過</span></div>
+        <div class="bar"><i></i><b></b></div>
+      </div>
+      <div class="r">
+        <div class="card">
+          <span class="lbl">いまのタスク</span>
+          <span class="name">卒論 第3章の下書きを書く</span>
+          <span class="goal"><svg><use href="#goal"/></svg>3.2節まで埋める</span>
+        </div>
+        <div class="btn">タスクを終了する</div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section>
+  <h2>B　数字＋下段レール</h2>
+  <p>数字を横いっぱいの主役に残し、予定と残りを数字の横に大きく添える。タスクとボタンは下の一段にまとめる。今の縦画面の印象にいちばん近い。</p>
+  <div class="fit"><div class="scr b">
+    <div class="gear"><svg><use href="#gear"/></svg></div>
+    <div class="body">
+      <div class="top">
+        <div class="num">15:11</div>
+        <div class="side">
+          <span class="chip">FOR MYSELF</span>
+          <span class="stat">予定 30分</span>
+          <span class="stat big"><span class="s-ok">残り 15分</span><span class="s-over">8分 超過</span></span>
+        </div>
+      </div>
+      <div class="bar"><i></i><b></b></div>
+      <div class="rail">
+        <div class="band">
+          <span class="name">卒論 第3章の下書きを書く</span>
+          <span class="goal"><svg><use href="#goal"/></svg>3.2節まで埋める</span>
+        </div>
+        <div class="btn">タスクを終了する</div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section>
+  <h2>C　ポスター</h2>
+  <p>右の 4 割をタグの色で上から下まで塗り、タスク名を大きく載せる。左は時間と終了ボタン。いま何のタスク中かが遠くからでも色でわかる。</p>
+  <div class="fit"><div class="scr c">
+    <div class="poster">
+      <span class="tagname">FOR MYSELF</span>
+      <span class="name">卒論 第3章の下書きを書く</span>
+      <span class="goal"><svg><use href="#goal"/></svg>3.2節まで埋める</span>
+      <span class="lbl">いまのタスク</span>
+    </div>
+    <div class="gear"><svg><use href="#gear"/></svg></div>
+    <div class="body">
+      <div class="num">15:11</div>
+      <div class="stat"><span class="s-ok">予定 30分 ／ 残り 15分</span><span class="s-over">予定 30分 ／ 8分 超過</span></div>
+      <div class="bar"><i></i><b></b></div>
+      <div class="btn">タスクを終了する</div>
+    </div>
+  </div></div>
+</section>
+
+<script>
+const fit = () => document.querySelectorAll('.fit').forEach(f => {
+  f.firstElementChild.style.transform = `scale(${f.clientWidth / 1089})`;
+});
+new ResizeObserver(fit).observe(document.body);
+document.querySelectorAll('.toggle button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.toggle button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll('.scr').forEach(s => s.classList.toggle('over', b.dataset.state === 'over'));
+}));
+</script>
+</body>
+</html>
