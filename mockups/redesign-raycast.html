@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskTimer 見た目の案（Raycast 風）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600&family=Roboto:wght@400;500;600&family=Roboto+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* 同じ中身（template）を 2 つの皮で描く。左右で違うのは色・書体・角丸・数字の大きさだけ。 */
+* { box-sizing: border-box; margin: 0; }
+body { background: #2b2c30; color: #e9e9ec; font: 14px/1.6 Inter, "Noto Sans JP", sans-serif; padding: 32px 16px 64px; }
+header, section { max-width: 772px; margin: 0 auto; }
+header h1 { font-size: 20px; font-weight: 600; }
+header p { color: #a9abb2; font-size: 13px; margin-top: 4px; }
+section { margin-top: 40px; }
+section > h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.pair { display: flex; gap: 20px; flex-wrap: wrap; }
+figure { flex: 1 1 320px; max-width: 376px; }
+figcaption { font-size: 12px; color: #a9abb2; margin-bottom: 6px; }
+
+.scr { height: 780px; padding: 44px 16px 24px; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font-family: var(--sans); border-radius: 18px; overflow: hidden; position: relative; }
+.grow { flex: 1; }
+.scr h3 { font-size: 20px; font-weight: 600; line-height: 1.35; }
+.scr h4 { font-size: 14px; font-weight: 600; }
+.gear { position: absolute; top: 12px; right: 14px; color: var(--mute); }
+.chip { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 8px; font-size: 12px; font-weight: 600; letter-spacing: .4px; color: var(--t); background: color-mix(in srgb, var(--t) 14%, transparent); border-radius: var(--r-chip); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--t); }
+.goal { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 14px; margin-top: 8px; }
+.timer { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; font-size: var(--timer); line-height: 1.15; letter-spacing: var(--timer-track); }
+.meta { font-family: var(--num); font-size: 12px; color: var(--mute); text-align: center; font-variant-numeric: tabular-nums; }
+.bar { height: 4px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ink); }
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; padding: 12px 16px; font: 600 14px var(--sans); border-radius: var(--r-btn); border: 0; }
+.btn.pri { background: var(--btn); color: var(--on-btn); }
+.btn.pri.off { background: var(--btn-off); color: var(--btn-off-ink); }
+.btn.sec { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); margin-top: 8px; }
+.field { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line-strong); border-radius: var(--r-field); background: var(--field); color: var(--mute); padding: 0 14px; font-size: 14px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+
+/* ホーム */
+.home h3 { margin-top: 8px; }
+.home .clock { margin-top: 24px; }
+.home .meta { margin: 2px 0 16px; }
+/* 超過 */
+.alert { align-self: center; color: var(--warn); font: 600 12px var(--num); letter-spacing: 3px; }
+.over .head { display: flex; align-items: center; gap: 8px; margin-top: 24px; }
+.over .goal { color: var(--ink); font-size: 16px; margin-top: 12px; }
+.over .clock { margin-top: 24px; }
+.over .meta { font-size: 13px; }
+.over .timer { font-size: var(--rate); }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pill { display: flex; flex-direction: column; align-items: center; padding: 8px 12px; min-width: 58px; background: var(--pill); border: 1px solid var(--line-strong); border-radius: var(--r-pill); font-size: 14px; }
+.pill small { font: 10px var(--num); color: var(--mute); }
+.pills .field { width: 104px; height: 60px; }
+/* 候補 */
+.cand .groups { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.grid span { height: 44px; display: flex; align-items: center; padding: 0 10px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--t) 26%, transparent); border-radius: var(--r-block); }
+.cand .label { color: var(--mute); font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.cand .field { height: 56px; margin-top: 12px; }
+
+/* 今：ui/theme/Color.kt の値そのまま。書体は端末標準（Roboto／等幅）を近いもので代用 */
+.now {
+  --bg: #101114; --ink: #E6E8EC; --mute: #9AA0AA; --warn: #FF8A6B;
+  --line: #3A3E46; --line-strong: #3A3E46; --track: #24272D; --pill: #24272D; --field: transparent;
+  --btn: #E6E8EC; --on-btn: #101114; --btn-off: #24272D; --btn-off-ink: #9AA0AA;
+  --sans: Roboto, "Noto Sans JP", sans-serif; --num: "Roboto Mono", monospace;
+  --timer: 48px; --rate: 56px; --timer-track: 0;
+  --r-chip: 99px; --r-btn: 3px; --r-pill: 3px; --r-field: 4px; --r-block: 4px;
+}
+/* 変更後：Raycast の DESIGN.md の色・角丸・書体。タグ 6 色と超過のオレンジは今のまま */
+.new {
+  --bg: #07080a; --ink: #f4f4f6; --mute: #9c9c9d; --warn: #FF8A6B;
+  --line: #242728; --line-strong: rgba(255,255,255,.16); --track: #242728; --pill: #101111; --field: #101111;
+  --btn: #ffffff; --on-btn: #18191a; --btn-off: #101111; --btn-off-ink: #6a6b6c;
+  --sans: Inter, "Noto Sans JP", sans-serif; --num: Inter, "Noto Sans JP", sans-serif;
+  --timer: 76px; --rate: 84px; --timer-track: -2px;
+  --r-chip: 4px; --r-btn: 8px; --r-pill: 8px; --r-field: 8px; --r-block: 8px;
+}
+.new .btn { font-weight: 500; letter-spacing: .2px; padding: 14px 16px; }
+.new .clock { background: #0d0d0d; border: 1px solid var(--line); border-radius: 10px; padding: 28px 16px 20px; }
+.new .home .clock { margin-top: 32px; }
+/* 予定・残りの数字をキーの形の札にする（Raycast のキーキャップ） */
+.new .meta { display: flex; justify-content: center; gap: 6px; }
+.new .meta span { background: #121212; border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; color: #cdcdcd; }
+.new .meta .sep { display: none; }
+.new .alert { background: color-mix(in srgb, var(--warn) 15%, transparent); border-radius: 4px; padding: 2px 10px; letter-spacing: 1px; font-weight: 500; }
+.new .pill { font-weight: 500; font-size: 15px; padding: 9px 12px; }
+.new .pill small { font-size: 11px; }
+.new .cand .field { height: 48px; }
+.new .field { border-color: var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1>TaskTimer 見た目の案（Raycast 風）</h1>
+  <p>左が今、右が変更後。置いてあるものと並び順は同じで、変えるのは色・書体・角の丸み・数字の大きさだけ。タスク名はサンプル。</p>
+</header>
+
+<template id="home">
+  <div class="scr home">
+    <svg class="gear" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>
+    <span class="chip" style="--t:#DFCA7D">Uni Study</span>
+    <h3>卒論の第3章を書く</h3>
+    <p class="goal"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="6" cy="6" r="4.6"/><path d="M6 1.4v2.5M6 8.1v2.5M1.4 6h2.5M8.1 6h2.5"/></svg>推定結果の表を1枚仕上げる</p>
+    <div class="clock">
+      <div class="timer">32:14</div>
+      <div class="meta"><span>予定 60分</span><span class="sep"> / </span><span>残り 28分</span></div>
+      <div class="bar"><i style="width:53%"></i></div>
+    </div>
+    <div class="grow"></div>
+    <div class="btn pri">タスクを終了する</div>
+  </div>
+</template>
+
+<template id="over">
+  <div class="scr over">
+    <div class="alert">予定時間を超過</div>
+    <div class="head"><span class="chip" style="--t:#E3928B">Job Hunting</span><h3>ES を1社ぶん書く</h3></div>
+    <p class="goal"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="6" cy="6" r="4.6"/><path d="M6 1.4v2.5M6 8.1v2.5M1.4 6h2.5M8.1 6h2.5"/></svg>設問2まで下書きを終える</p>
+    <div class="clock">
+      <div class="meta"><span>経過 85分</span><span class="sep"> / </span><span>予定 60分</span></div>
+      <div class="timer">141%</div>
+    </div>
+    <hr>
+    <h4>あと何分やる？</h4>
+    <div class="pills">
+      <div class="pill">+5<small>計 90分</small></div>
+      <div class="pill">+10<small>計 95分</small></div>
+      <div class="pill">+15<small>計 100分</small></div>
+      <div class="pill">+30<small>計 115分</small></div>
+      <div class="field"><span>自由</span><span>分</span></div>
+    </div>
+    <div class="grow"></div>
+    <div class="btn pri off">延長する</div>
+    <div class="btn sec">タスクを終了する</div>
+  </div>
+</template>
+
+<template id="cand">
+  <div class="scr cand">
+    <h4>次は何をする？</h4>
+    <div class="groups">
+      <div class="grid" style="--t:#DFCA7D"><span>卒論</span><span>ゼミ準備</span><span>統計の復習</span><span>論文を読む</span></div>
+      <div class="grid" style="--t:#E3928B"><span>ES</span><span>面接準備</span><span>企業研究</span></div>
+      <div class="grid" style="--t:#85B4F0"><span>アプリ開発</span><span>読書</span><span>ギター</span></div>
+      <div class="grid" style="--t:#E9A679"><span>洗濯</span><span>掃除</span><span>買い出し</span></div>
+      <div class="grid" style="--t:#88CA95"><span>筋トレ</span><span>日記</span><span>散歩</span></div>
+    </div>
+    <div class="grow"></div>
+    <div class="label">最近</div>
+    <div class="grid"><span style="--t:#85B4F0">ライブラリ調査</span><span style="--t:#E9A679">役所の手続き</span><span style="--t:#C0A1E4">昼寝</span></div>
+    <div class="field"><span>タスク名</span></div>
+  </div>
+</template>
+
+<script>
+// 同じ中身を「今」「変更後」の 2 つの皮で並べる
+const screens = [["home", "ホーム（計測中）"], ["over", "超過画面"], ["cand", "次のタスクを選ぶ画面"]];
+for (const [id, title] of screens) {
+  const section = document.createElement("section");
+  section.innerHTML = `<h2>${title}</h2><div class="pair"></div>`;
+  for (const [skin, label] of [["now", "今"], ["new", "変更後"]]) {
+    const fig = document.createElement("figure");
+    fig.innerHTML = `<figcaption>${label}</figcaption>`;
+    const scr = document.getElementById(id).content.cloneNode(true);
+    scr.firstElementChild.classList.add(skin);
+    fig.append(scr);
+    section.querySelector(".pair").append(fig);
+  }
+  document.body.append(section);
+}
+</script>
+</body>
+</html>
