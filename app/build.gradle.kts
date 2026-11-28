@@ -21,6 +21,9 @@ android {
 
     buildTypes {
         release {
+            // 個人利用。Play ストアに出さないので debug 鍵で署名する。
+            // 同じ鍵で作り続けないと上書きインストールできないため、~/.android/debug.keystore は消さない。
+            signingConfig = signingConfigs.getByName("debug")
             // 個人利用。R8 の難読化はリフレクション絡みが壊れる原因になるだけなので入れない。
             isMinifyEnabled = false
         }
