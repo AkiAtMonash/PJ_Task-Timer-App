@@ -40,8 +40,23 @@ class OverdueReceiver : BroadcastReceiver() {
                     now = System.currentTimeMillis(),
                     blockEnabled = container.settingsRepository.isBlockEnabled(),
                     dismissed = container.settingsRepository.getDismissedOccurrence(),
+                    completionFlowActive = container.completionFlow.active.value,
                 )
                 if (decision == GuardDecision.NONE) return@launch
+
+                // 終了フロー中は超過画面もバイブも出さない。アプリから離れたときだけ覆いで塞ぐ。
+                if (decision == GuardDecision.BLOCK_ONLY) {
+                    OverdueNotifications.cancelFullScreen(context)
+                    try {
+                        ContextCompat.startForegroundService(
+                            context,
+                            OverdueGuardService.intent(context, OverdueGuardService.ACTION_FINISHING),
+                        )
+                    } catch (e: Exception) {
+                        Log.w(TAG, "ブロック用のサービスを起動できませんでした", e)
+                    }
+                    return@launch
+                }
 
                 context.getSystemService(NotificationManager::class.java)
                     .notify(OverdueNotifications.ID_OVERDUE_FULL_SCREEN, OverdueNotifications.fullScreen(context))

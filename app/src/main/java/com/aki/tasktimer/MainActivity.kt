@@ -39,12 +39,21 @@ class MainActivity : ComponentActivity() {
 
         handleIntent(intent)
 
+        val container = (application as TaskTimerApp).container
+
         setContent {
             TaskTimerTheme {
                 TaskTimerNavHost(
                     openSwitchRequest = openSwitchRequest,
-                    onSwitchFlowFinished = { releaseLockScreen() },
-                    onSwitchFlowCancelled = { reopenOverdueIfNeeded() },
+                    onSwitchFlowEntered = { container.completionFlow.begin() },
+                    onSwitchFlowFinished = {
+                        container.completionFlow.end()
+                        releaseLockScreen()
+                    },
+                    onSwitchFlowCancelled = {
+                        container.completionFlow.end()
+                        reopenOverdueIfNeeded()
+                    },
                 )
             }
         }
@@ -72,6 +81,8 @@ class MainActivity : ComponentActivity() {
                 now = System.currentTimeMillis(),
                 blockEnabled = container.settingsRepository.isBlockEnabled(),
                 dismissed = container.settingsRepository.getDismissedOccurrence(),
+                // フローを抜けたので、フロー中の抑止は使わない。超過中なら出し直す。
+                completionFlowActive = false,
             )
             // 超過画面を先に出す。先に権利を返すと、ロック中は一瞬ロック画面が挟まる。
             if (decision != GuardDecision.NONE) {

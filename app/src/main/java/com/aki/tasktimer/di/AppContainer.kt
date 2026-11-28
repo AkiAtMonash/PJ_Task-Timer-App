@@ -38,6 +38,9 @@ class AppContainer(context: Context) {
     /** 自アプリの画面が前面か。Application.onCreate で登録される。 */
     val foregroundTracker = AppForegroundTracker()
 
+    /** 終了フロー（評価〜次のタスク開始）が開いているか。超過のアラートを抑えて覆いだけ残すために使う。 */
+    val completionFlow = CompletionFlowState()
+
     private val database: TaskTimerDatabase by lazy { TaskTimerDatabase.build(appContext) }
 
     // Worker が直接 DAO を使うので公開する。画面からは Repository 経由で触ること。

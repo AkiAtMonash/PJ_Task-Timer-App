@@ -22,11 +22,13 @@ object Routes {
  *
  * @param openSwitchRequest 超過画面や覆いから「切り替えフローを開いて」と頼まれた回数。
  *        増えるたびに切り替え画面へ進む（すでに開いていれば何もしない）。
+ * @param onSwitchFlowEntered 切り替えフローに入った。終了フロー中として超過アラートを抑える。
  * @param onSwitchFlowCancelled 次のタスクを始めずに、戻るボタンで切り替えフローを抜けた。
  */
 @Composable
 fun TaskTimerNavHost(
     openSwitchRequest: Int = 0,
+    onSwitchFlowEntered: () -> Unit = {},
     onSwitchFlowFinished: () -> Unit = {},
     onSwitchFlowCancelled: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -35,6 +37,8 @@ fun TaskTimerNavHost(
 
     LaunchedEffect(openSwitchRequest) {
         if (openSwitchRequest > 0 && navController.currentDestination?.route != Routes.SWITCH) {
+            // 画面が描かれる前に「終了フロー中」を立てる。期限ちょうどの取りこぼしを減らす。
+            onSwitchFlowEntered()
             navController.navigate(Routes.SWITCH) { launchSingleTop = true }
         }
     }
@@ -46,11 +50,16 @@ fun TaskTimerNavHost(
     ) {
         composable(Routes.HOME) {
             HomeScreen(
-                onStart = { navController.navigate(Routes.SWITCH) },
+                onStart = {
+                    onSwitchFlowEntered()
+                    navController.navigate(Routes.SWITCH)
+                },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
         composable(Routes.SWITCH) {
+            // 評価・コメントを書いている間は超過アラートを出さない。ここで「終了フロー中」を立てる。
+            LaunchedEffect(Unit) { onSwitchFlowEntered() }
             SwitchScreen(
                 onDone = {
                     navController.popBackStack(Routes.HOME, inclusive = false)

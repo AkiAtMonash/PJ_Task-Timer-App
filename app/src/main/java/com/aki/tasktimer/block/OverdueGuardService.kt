@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
  * - 次のタスクが始まる（進行中の id が変わる）か、延長で期限が未来になれば、自分で止まる
  * - 「タスクを終了する」を押したか（acknowledged）だけはメモリ内で持つ。
  *   押したらバイブは止めるが、覆いは次のタスクが始まるまで続ける
+ * - 終了フロー中（completionFlow）はアラートを出さず、他アプリやホームに行ったときだけ覆う
  *
  * 覆いは自アプリの画面が前面のときは外し、他アプリやホームに行ったら被せる。
  */
@@ -49,7 +50,7 @@ class OverdueGuardService : Service() {
     private var acknowledged = false
     private var vibrating = false
     private var lastForeground: Boolean? = null
-    private var lastNotifiedAcknowledged: Boolean? = null
+    private var lastNotifiedQuiet: Boolean? = null
     private var broughtBackOnce = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -62,10 +63,10 @@ class OverdueGuardService : Service() {
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             screenState.value = System.currentTimeMillis()
-            if (vibrating && !acknowledged) {
+            if (vibrating && !isQuiet()) {
                 scope.launch {
                     delay(400)
-                    if (vibrating && !acknowledged) container.vibration.startRepeating()
+                    if (vibrating && !isQuiet()) container.vibration.startRepeating()
                 }
             }
         }
@@ -93,19 +94,25 @@ class OverdueGuardService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 起動から 5 秒以内に startForeground を呼ばないと ANR で殺される（docs/05 2.3）。何より先に呼ぶ。
+        val finishing = container.completionFlow.active.value
+        val quiet = acknowledged || finishing
         ServiceCompat.startForeground(
             this,
             OverdueNotifications.ID_GUARD,
-            OverdueNotifications.guard(this, acknowledged),
+            OverdueNotifications.guard(this, quiet = quiet, finishing = finishing),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
-        lastNotifiedAcknowledged = acknowledged
+        lastNotifiedQuiet = quiet
 
         when (intent?.action) {
             ACTION_OVERDUE -> {
                 // 超過画面が出ている＝まだ答えていない。間違えて「タスクを終了する」を押して
                 // 評価画面から戻ってきたときも、ここで「答える前」に戻す。
                 acknowledged = false
+                startWatching()
+            }
+            ACTION_FINISHING -> {
+                // 終了フロー中。フラグは completionFlow が持つので、ここでは観測を始めるだけ。
                 startWatching()
             }
             ACTION_RECHECK -> startWatching()
@@ -123,51 +130,81 @@ class OverdueGuardService : Service() {
         return START_NOT_STICKY
     }
 
+    /** バイブを止めてよいか。応答済みか、終了フロー中なら true。 */
+    private fun isQuiet(): Boolean = acknowledged || container.completionFlow.active.value
+
     private fun startWatching() {
         if (watchJob != null) return
         val settings = container.settingsRepository
         watchJob = scope.launch {
             combine(
-                container.sessionRepository.observeRunningSession(),
-                settings.observeBlockEnabled(),
-                settings.observeDismissedOccurrence(),
+                combine(
+                    container.sessionRepository.observeRunningSession(),
+                    settings.observeBlockEnabled(),
+                    settings.observeDismissedOccurrence(),
+                ) { session, blockEnabled, dismissed -> Triple(session, blockEnabled, dismissed) },
                 container.foregroundTracker.isForeground,
+                container.completionFlow.active,
                 ticker(),
-            ) { session, blockEnabled, dismissed, foreground, now ->
-                Snapshot(session, blockEnabled, dismissed, foreground, now)
+            ) { base, foreground, completionFlowActive, now ->
+                Snapshot(
+                    session = base.first,
+                    blockEnabled = base.second,
+                    dismissed = base.third,
+                    foreground = foreground,
+                    completionFlowActive = completionFlowActive,
+                    now = now,
+                )
             }.collect { apply(it) }
         }
     }
 
     private fun apply(s: Snapshot) {
-        val decision = guardDecision(s.session, s.now, s.blockEnabled, s.dismissed)
+        val decision = guardDecision(
+            session = s.session,
+            now = s.now,
+            blockEnabled = s.blockEnabled,
+            dismissed = s.dismissed,
+            completionFlowActive = s.completionFlowActive,
+        )
         if (decision == GuardDecision.NONE) {
             // 次のタスクが始まった／延長した／非常口で閉じた。役目終了。
             stopAll()
             return
         }
 
+        // 終了フロー中は、すでに出ている全画面通知も消す。
+        if (s.completionFlowActive) {
+            OverdueNotifications.cancelFullScreen(this)
+        }
+
+        val quiet = acknowledged || s.completionFlowActive
+
         // バイブ：応答（タスクを終了する／延長）まで鳴らし続ける。
         // 自アプリが前面から外れた瞬間（電源ボタンで画面が消えた等）にも鳴らし直す。
-        if (!acknowledged && (!vibrating || s.foreground != lastForeground)) {
+        // 終了フロー中と応答後は鳴らさない。
+        if (!quiet && (!vibrating || s.foreground != lastForeground)) {
             container.vibration.startRepeating()
             vibrating = true
-        } else if (acknowledged && vibrating) {
+        } else if (quiet && vibrating) {
             container.vibration.stop()
             vibrating = false
         }
         lastForeground = s.foreground
 
         // 覆い：強制力 ON で、権限があり、自アプリが前面でないときだけ。
-        val shouldCover = decision == GuardDecision.ALERT &&
+        // 終了フロー中はアラートを出さない代わりに、他アプリやホームに行ったときだけ覆う。
+        val wantsBlock = decision == GuardDecision.ALERT || decision == GuardDecision.BLOCK_ONLY
+        val shouldCover = wantsBlock &&
+            s.blockEnabled &&
             Settings.canDrawOverlays(this) &&
             !s.foreground
         val ov = overlay ?: return
         if (shouldCover && !ov.isShowing) {
             ov.show()
             // 最初に覆いを出したとき、超過画面を前に持ってくることを 1 回だけ試す。
-            // 画面が点いていて他アプリを使っている最中は、全画面通知がポップアップ止まりになるため。
-            if (!broughtBackOnce && !acknowledged) {
+            // 終了フロー中と応答後は、覆いをタップして戻ってもらう（勝手に画面を奪わない）。
+            if (!broughtBackOnce && !quiet) {
                 broughtBackOnce = true
                 bringBack()
             }
@@ -175,16 +212,24 @@ class OverdueGuardService : Service() {
             ov.hide()
         }
 
-        if (lastNotifiedAcknowledged != acknowledged) {
-            lastNotifiedAcknowledged = acknowledged
+        if (lastNotifiedQuiet != quiet) {
+            lastNotifiedQuiet = quiet
             NotificationManagerCompat.from(this)
-                .notify(OverdueNotifications.ID_GUARD, OverdueNotifications.guard(this, acknowledged))
+                .notify(
+                    OverdueNotifications.ID_GUARD,
+                    OverdueNotifications.guard(
+                        this,
+                        quiet = quiet,
+                        finishing = s.completionFlowActive,
+                    ),
+                )
         }
     }
 
     /** 覆いのタップ／通知のタップ：まだ答えていなければ超過画面、答えた後なら切り替えフローへ。 */
     private fun bringBack() {
-        val intent = if (!acknowledged) {
+        val quiet = isQuiet()
+        val intent = if (!quiet) {
             Intent(this, OverdueActivity::class.java)
         } else {
             Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_SWITCH, true)
@@ -246,11 +291,13 @@ class OverdueGuardService : Service() {
         val blockEnabled: Boolean,
         val dismissed: DismissedOccurrence?,
         val foreground: Boolean,
+        val completionFlowActive: Boolean,
         val now: Long,
     )
 
     companion object {
         const val ACTION_OVERDUE = "com.aki.tasktimer.action.OVERDUE"
+        const val ACTION_FINISHING = "com.aki.tasktimer.action.FINISHING"
         const val ACTION_ACKNOWLEDGE = "com.aki.tasktimer.action.ACKNOWLEDGE"
         const val ACTION_RECHECK = "com.aki.tasktimer.action.RECHECK"
         const val ACTION_BRING_BACK = "com.aki.tasktimer.action.BRING_BACK"

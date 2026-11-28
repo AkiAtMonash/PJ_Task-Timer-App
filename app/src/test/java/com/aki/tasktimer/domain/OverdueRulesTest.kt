@@ -107,4 +107,37 @@ class GuardDecisionTest {
     fun `進行中が無ければ NONE`() {
         assertEquals(GuardDecision.NONE, guardDecision(null, overdueNow, true, null))
     }
+
+    @Test
+    fun `終了フロー中は ALERT ではなく BLOCK_ONLY`() {
+        assertEquals(
+            GuardDecision.BLOCK_ONLY,
+            guardDecision(running(), overdueNow, true, null, completionFlowActive = true),
+        )
+    }
+
+    @Test
+    fun `終了フロー中はブロック設定が OFF でも BLOCK_ONLY`() {
+        assertEquals(
+            GuardDecision.BLOCK_ONLY,
+            guardDecision(running(), overdueNow, false, null, completionFlowActive = true),
+        )
+    }
+
+    @Test
+    fun `終了フロー中でも超過前は NONE`() {
+        assertEquals(
+            GuardDecision.NONE,
+            guardDecision(running(), START + 10 * MIN, true, null, completionFlowActive = true),
+        )
+    }
+
+    @Test
+    fun `終了フロー中でも非常口で閉じた同じ超過は NONE`() {
+        val dismissed = DismissedOccurrence(sessionId = 1L, deadlineMillis = START + 45 * MIN)
+        assertEquals(
+            GuardDecision.NONE,
+            guardDecision(running(), overdueNow, true, dismissed, completionFlowActive = true),
+        )
+    }
 }

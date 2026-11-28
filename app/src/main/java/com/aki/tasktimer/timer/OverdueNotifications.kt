@@ -70,7 +70,7 @@ object OverdueNotifications {
     }
 
     /** 超過中に常駐する通知。タップすると超過画面（または切り替えフロー）に戻る。 */
-    fun guard(context: Context, acknowledged: Boolean): Notification {
+    fun guard(context: Context, quiet: Boolean, finishing: Boolean = false): Notification {
         val bringBack = PendingIntent.getForegroundService(
             context,
             1,
@@ -79,7 +79,13 @@ object OverdueNotifications {
         )
         return NotificationCompat.Builder(context, CHANNEL_GUARD)
             .setSmallIcon(R.drawable.ic_stat_timer)
-            .setContentTitle(if (acknowledged) "次のタスクを始めるまで戻れません" else "予定時間を超過中")
+            .setContentTitle(
+                when {
+                    finishing -> "終了を完了するまで戻れません"
+                    quiet -> "次のタスクを始めるまで戻れません"
+                    else -> "予定時間を超過中"
+                },
+            )
             .setContentText("タップして戻る")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
