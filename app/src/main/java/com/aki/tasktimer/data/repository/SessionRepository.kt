@@ -58,6 +58,9 @@ class SessionRepository(
     suspend fun getExtensions(sessionId: Long): List<Extension> =
         sessionDao.getExtensions(sessionId).map { it.toDomain() }
 
+    /** 起動時の孤児動画掃除用。DB に保存済みの動画パス。 */
+    suspend fun getVideoPaths(): List<String> = sessionDao.getVideoPaths()
+
     // ---- 更新 ----
 
     /**
@@ -89,12 +92,18 @@ class SessionRepository(
      *
      * @return 終了したセッションの id
      */
-    suspend fun finishSession(rating: Rating, ratingNote: String?, endedAt: Long): Long {
+    suspend fun finishSession(
+        rating: Rating,
+        ratingNote: String?,
+        videoPath: String? = null,
+        endedAt: Long,
+    ): Long {
         val sync = isSyncEnabled()
         val id = sessionDao.finishRunning(
             endedAt = endedAt,
             rating = rating,
             ratingNote = ratingNote,
+            videoPath = videoPath,
             enqueueSync = sync,
         )
         runCatching { deadlineScheduler.cancel() }
@@ -114,6 +123,7 @@ class SessionRepository(
     suspend fun switchSession(
         rating: Rating?,
         ratingNote: String?,
+        videoPath: String? = null,
         name: String,
         tag: Tag,
         goal: String,
@@ -125,6 +135,7 @@ class SessionRepository(
             at = at,
             rating = rating,
             ratingNote = ratingNote,
+            videoPath = videoPath,
             next = newRunningSession(name, tag, goal, plannedMinutes, at),
             enqueueSync = sync,
         )

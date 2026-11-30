@@ -9,6 +9,7 @@ import com.aki.tasktimer.data.prefs.SettingsRepository
 import com.aki.tasktimer.data.prefs.TokenCipher
 import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
+import com.aki.tasktimer.data.video.VideoStore
 import com.aki.tasktimer.permission.PermissionChecker
 import com.aki.tasktimer.sync.NotionApi
 import com.aki.tasktimer.sync.SyncRepository
@@ -71,6 +72,9 @@ class AppContainer(context: Context) {
     }
 
     val presetRepository: PresetRepository by lazy { PresetRepository(database.presetDao()) }
+
+    /** 評価画面で撮る2秒動画の置き場。 */
+    val videoStore: VideoStore by lazy { VideoStore(appContext) }
 
     val syncRepository: SyncRepository by lazy {
         SyncRepository(syncQueueDao, sessionDao, syncTrigger)

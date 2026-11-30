@@ -31,6 +31,8 @@ data class SessionEntity(
     val ratingNote: String?,
     // DB version 2 で追加。既存行は null のまま（Notion 側にページが無い）。
     val notionPageId: String? = null,
+    // DB version 4 で追加。既存行は null（動画なし）。
+    val videoPath: String? = null,
 )
 
 fun SessionEntity.toDomain(): Session = Session(
@@ -46,6 +48,7 @@ fun SessionEntity.toDomain(): Session = Session(
     rating = rating,
     ratingNote = ratingNote,
     notionPageId = notionPageId,
+    videoPath = videoPath,
 )
 
 fun Session.toEntity(): SessionEntity = SessionEntity(
@@ -61,4 +64,5 @@ fun Session.toEntity(): SessionEntity = SessionEntity(
     rating = rating,
     ratingNote = ratingNote,
     notionPageId = notionPageId,
+    videoPath = videoPath,
 )

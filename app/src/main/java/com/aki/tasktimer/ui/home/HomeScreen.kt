@@ -22,10 +22,14 @@ import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aki.tasktimer.permission.PermissionKind
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
@@ -85,6 +89,10 @@ fun HomeScreen(
     // 初回に 1 度だけ聞く。拒否されたらホーム上部に案内を出し、Android の設定へ誘導する。
     val permissionChecker = app.container.permissionChecker
     var notificationsDenied by remember { mutableStateOf(!permissionChecker.hasNotifications()) }
+    var fullScreenDenied by remember { mutableStateOf(!permissionChecker.canUseFullScreenIntent()) }
+    var overlayDenied by remember { mutableStateOf(!permissionChecker.canDrawOverlays()) }
+    val blockEnabled by app.container.settingsRepository.observeBlockEnabled()
+        .collectAsStateWithLifecycle(initialValue = true)
     val requestNotifications = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted -> notificationsDenied = !granted }
@@ -92,6 +100,20 @@ fun HomeScreen(
         if (!permissionChecker.hasNotifications()) {
             requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    // 設定画面から戻ったときに許可の状態を読み直す。再インストールで権限が外れても、
+    // 「バイブだけ鳴って画面が出ない」で終わらないようにホームで気づけるようにする。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsDenied = !permissionChecker.hasNotifications()
+                fullScreenDenied = !permissionChecker.canUseFullScreenIntent()
+                overlayDenied = !permissionChecker.canDrawOverlays()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val session = uiState.runningSession
@@ -121,16 +143,27 @@ fun HomeScreen(
                     }
                 }
                 if (notificationsDenied) {
-                    Text(
+                    PermissionWarning(
                         text = "通知が許可されていません。予定時間が来ても超過画面が出ません。タップして設定を開く",
-                        color = Warn,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                context.startActivity(permissionChecker.intentFor(PermissionKind.NOTIFICATIONS))
-                            }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        onClick = {
+                            context.startActivity(permissionChecker.intentFor(PermissionKind.NOTIFICATIONS))
+                        },
+                    )
+                }
+                if (fullScreenDenied) {
+                    PermissionWarning(
+                        text = "全画面表示が許可されていません。超過画面が他のアプリの上に出ません。タップして設定を開く",
+                        onClick = {
+                            context.startActivity(permissionChecker.intentFor(PermissionKind.FULL_SCREEN_INTENT))
+                        },
+                    )
+                }
+                if (overlayDenied && blockEnabled) {
+                    PermissionWarning(
+                        text = "画面ブロックが許可されていません。ホームに逃げられます。タップして設定を開く",
+                        onClick = {
+                            context.startActivity(permissionChecker.intentFor(PermissionKind.OVERLAY))
+                        },
                     )
                 }
             }
@@ -443,4 +476,18 @@ private fun LastRecordCard(lastFinished: Session, modifier: Modifier = Modifier)
             )
         }
     }
+}
+
+/** 権限が足りないときにホーム上部へ出す案内。タップで Android の設定へ。 */
+@Composable
+private fun PermissionWarning(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        color = Warn,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }

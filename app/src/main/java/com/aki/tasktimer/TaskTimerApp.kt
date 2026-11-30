@@ -29,6 +29,12 @@ class TaskTimerApp : Application() {
             // 期限がすでに過ぎていれば OS が即座に鳴らす（非常口で閉じた分は受信側で弾く）。
             runCatching { container.sessionRepository.rescheduleDeadline() }
 
+            // 録画中にプロセスが死んだときなど、DB から参照されていない動画を掃除する。
+            runCatching {
+                val referenced = container.sessionRepository.getVideoPaths().toSet()
+                container.videoStore.cleanupOrphans(referenced)
+            }
+
             // 送り損ねた Notion 送信の拾い上げ。同期 OFF なら何もしない。
             runCatching {
                 if (container.settingsRepository.isSyncEnabled()) container.syncTrigger.requestSync()

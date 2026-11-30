@@ -8,6 +8,7 @@ import com.aki.tasktimer.data.model.Tag
 import com.aki.tasktimer.data.model.TaskPreset
 import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
+import com.aki.tasktimer.data.video.VideoStore
 import com.aki.tasktimer.domain.CandidateSections
 import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.FREQUENT_MIN_USES
@@ -52,6 +53,10 @@ data class SwitchUiState(
     /** 音符ボタン。押してあるときだけ、開始と同時に Musicolet に再生を指示する。
      *  TaskDraft ではなくここに置くのは、候補を選ぶと下書きが丸ごと入れ替わって消えてしまうため。 */
     val playMusic: Boolean = false,
+    /** 評価画面で撮った2秒動画。null なら未撮影。 */
+    val videoPath: String? = null,
+    /** 全画面の撮影画面を開いているか。 */
+    val cameraOpen: Boolean = false,
     val isSaving: Boolean = false,
     val done: Boolean = false,
     val error: String? = null,
@@ -69,6 +74,7 @@ data class SwitchUiState(
 class SwitchViewModel(
     private val sessionRepository: SessionRepository,
     private val presetRepository: PresetRepository,
+    private val videoStore: VideoStore,
     /** 開始できたときに音楽を鳴らす。画面側が Musicolet への指示を差し込む。 */
     private val startMusic: () -> Unit = {},
     /** 今日のタスクと予定を読む。許可が無ければ null。画面側がスマホのカレンダーの読み取りを差し込む。 */
@@ -113,6 +119,23 @@ class SwitchViewModel(
     fun selectRating(rating: Rating) = _uiState.update { it.copy(rating = rating) }
 
     fun setRatingNote(note: String) = _uiState.update { it.copy(ratingNote = note.replace("\n", " ")) }
+
+    fun openCamera() = _uiState.update { it.copy(cameraOpen = true) }
+
+    fun closeCamera() = _uiState.update { it.copy(cameraOpen = false) }
+
+    /** 撮り直したときは、前のファイルを消してから差し替える（1セッション1本）。 */
+    fun setVideoPath(path: String?) {
+        val previous = _uiState.value.videoPath
+        if (previous != null && previous != path) videoStore.delete(previous)
+        _uiState.update { it.copy(videoPath = path) }
+    }
+
+    /** フローをキャンセルしたとき。保存しないのでファイルも消す。 */
+    fun discardVideo() {
+        videoStore.delete(_uiState.value.videoPath)
+        _uiState.update { it.copy(videoPath = null) }
+    }
 
     fun confirmRating() {
         val state = _uiState.value
@@ -192,6 +215,7 @@ class SwitchViewModel(
                 sessionRepository.switchSession(
                     rating = state.rating,
                     ratingNote = resolvedNote(state),
+                    videoPath = state.videoPath,
                     name = name,
                     tag = tag,
                     goal = draft.goal.trim(),
@@ -225,6 +249,11 @@ class SwitchViewModel(
      */
     fun handleBack(): Boolean {
         val state = _uiState.value
+        // 撮影画面が開いているときは、フローを抜けずにカメラだけ閉じる。
+        if (state.cameraOpen) {
+            _uiState.update { it.copy(cameraOpen = false) }
+            return true
+        }
         return when (state.step) {
             SwitchStep.RATING -> false
             SwitchStep.DETAIL -> {

@@ -56,6 +56,10 @@ abstract class SessionDao {
     @Query("SELECT * FROM extensions WHERE sessionId = :sessionId ORDER BY extendedAt ASC")
     abstract suspend fun getExtensions(sessionId: Long): List<ExtensionEntity>
 
+    /** 起動時の孤児動画掃除に使う。DB に保存済みの動画パスだけを返す。 */
+    @Query("SELECT videoPath FROM sessions WHERE videoPath IS NOT NULL")
+    abstract suspend fun getVideoPaths(): List<String>
+
     // ---- 素の書き込み ----
     // Repository からは呼ばない。必ず下のトランザクション経由で使うこと。
     // （protected にすると Room の生成コードとの相性が読めないので public のままにしてある。
@@ -107,6 +111,7 @@ abstract class SessionDao {
         endedAt: Long,
         rating: Rating,
         ratingNote: String?,
+        videoPath: String? = null,
         enqueueSync: Boolean,
     ): Long {
         val running = checkNotNull(getRunning()) { "進行中のセッションがありません" }
@@ -119,6 +124,7 @@ abstract class SessionDao {
                 status = SessionStatus.DONE,
                 rating = rating,
                 ratingNote = ratingNote,
+                videoPath = videoPath,
             ),
         )
         if (enqueueSync) enqueueFinishIfTracked(running.id, endedAt)
@@ -140,6 +146,7 @@ abstract class SessionDao {
         at: Long,
         rating: Rating?,
         ratingNote: String?,
+        videoPath: String? = null,
         next: SessionEntity,
         enqueueSync: Boolean,
     ): SwitchResult {
@@ -155,6 +162,7 @@ abstract class SessionDao {
                     status = SessionStatus.DONE,
                     rating = rating,
                     ratingNote = ratingNote,
+                    videoPath = videoPath,
                 ),
             )
             if (enqueueSync) enqueueFinishIfTracked(running.id, at)

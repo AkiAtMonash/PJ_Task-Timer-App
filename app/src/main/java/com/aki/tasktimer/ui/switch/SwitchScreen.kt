@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,6 +83,7 @@ import com.aki.tasktimer.ui.component.RatingSelector
 import com.aki.tasktimer.ui.component.SecondaryButton
 import com.aki.tasktimer.ui.component.TagChip
 import com.aki.tasktimer.ui.theme.Ink
+import com.aki.tasktimer.ui.theme.Mono
 import com.aki.tasktimer.ui.theme.MonoLabel
 import com.aki.tasktimer.ui.theme.displayStyle
 import com.aki.tasktimer.ui.theme.OnInk
@@ -107,6 +109,7 @@ fun SwitchScreen(
         SwitchViewModel(
             app.container.sessionRepository,
             app.container.presetRepository,
+            app.container.videoStore,
             // 鳴らせなかったときだけ知らせる。黙っていると、壊れているのか
             // Musicolet の準備不足なのか区別がつかない（ADR 0001）。
             startMusic = {
@@ -125,22 +128,43 @@ fun SwitchScreen(
         if (uiState.done) onDone()
     }
 
+    val cancel = {
+        // 保存しないので、撮った動画も消す。
+        viewModel.discardVideo()
+        onCancel()
+    }
     BackHandler(enabled = !uiState.isSaving) {
-        if (!viewModel.handleBack()) onCancel()
+        if (!viewModel.handleBack()) cancel()
     }
 
-    Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-        ) {
-            when (uiState.step) {
-                SwitchStep.RATING -> RatingStep(uiState, viewModel)
-                SwitchStep.CANDIDATES -> CandidatesStep(uiState, viewModel)
-                SwitchStep.DETAIL -> DetailStep(uiState, viewModel)
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+            ) {
+                when (uiState.step) {
+                    SwitchStep.RATING -> RatingStep(uiState, viewModel)
+                    SwitchStep.CANDIDATES -> CandidatesStep(uiState, viewModel)
+                    SwitchStep.DETAIL -> DetailStep(uiState, viewModel)
+                }
             }
+        }
+
+        val running = uiState.runningSession
+        if (uiState.cameraOpen && running != null) {
+            VideoCaptureScreen(
+                sessionId = running.id,
+                videoStore = app.container.videoStore,
+                onCaptured = { path ->
+                    viewModel.setVideoPath(path)
+                    viewModel.closeCamera()
+                },
+                onClose = viewModel::closeCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 
@@ -253,7 +277,7 @@ private fun RatingSummary(
     }
 }
 
-/** 評価画面の「触るもの」。3 択・コメント・次へ。 */
+/** 評価画面の「触るもの」。3 択・2秒動画・コメント・次へ。 */
 @Composable
 private fun RatingChoice(
     state: SwitchUiState,
@@ -262,19 +286,37 @@ private fun RatingChoice(
     horizontalSelector: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val videoPath = state.videoPath
     Column(modifier = modifier) {
-        Text(
-            text = "この時間の使い方は？",
-            color = OnInk,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        RatingSelector(
-            selected = state.rating,
-            onSelect = viewModel::selectRating,
-            horizontal = horizontalSelector,
-        )
+        if (videoPath != null) {
+            // 撮影後：左に大きな動画、右に小さめの評価。動画の右下に「撮りなおす」を重ねる。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VideoPreviewCard(
+                    path = videoPath,
+                    onRetake = viewModel::openCamera,
+                    modifier = Modifier
+                        .width(if (horizontalSelector) 100.dp else 200.dp)
+                        .aspectRatio(9f / 16f),
+                )
+                RatingSelector(
+                    selected = state.rating,
+                    onSelect = viewModel::selectRating,
+                    modifier = Modifier.weight(1f),
+                    tileHeight = if (horizontalSelector) 44.dp else 56.dp,
+                )
+            }
+        } else {
+            // 未撮影：評価はアイコンだけを横に並べる。
+            RatingSelector(
+                selected = state.rating,
+                onSelect = viewModel::selectRating,
+                horizontal = true,
+            )
+        }
 
         val canProceed = state.rating == Rating.NORMAL || state.ratingNote.isNotBlank()
         val proceed = {
@@ -305,13 +347,52 @@ private fun RatingChoice(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        if (videoPath == null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            SecondaryButton(
+                text = "2秒動画を残す（任意）",
+                onClick = viewModel::openCamera,
+            )
+        }
+
         Spacer(modifier = Modifier.weight(1f))
 
         PrimaryButton(
             text = "次へ",
-            onClick = viewModel::confirmRating,
+            onClick = proceed,
             enabled = canProceed && !state.isSaving,
         )
+    }
+}
+
+/** 評価画面の動画。2秒ループで自動再生し、右下の「撮りなおす」だけを置く。 */
+@Composable
+private fun VideoPreviewCard(
+    path: String,
+    onRetake: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(Ink)
+            .border(1.dp, OnInk, shape),
+    ) {
+        VideoLoop(path, modifier = Modifier.fillMaxSize())
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(Ink.copy(alpha = 0.72f))
+                .border(1.dp, OnInk, RoundedCornerShape(99.dp))
+                .clickable(onClick = onRetake)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text("撮りなおす", color = OnInk, fontSize = 10.sp, fontFamily = Mono)
+        }
     }
 }
 

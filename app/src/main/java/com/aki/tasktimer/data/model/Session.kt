@@ -28,6 +28,8 @@ data class Session(
      * （同期 OFF で始めた、または送信が失敗した）。
      */
     val notionPageId: String? = null,
+    /** 評価画面で撮った2秒動画の保存先（アプリ専用）。無ければ null。 */
+    val videoPath: String? = null,
 )
 
 enum class SessionStatus { RUNNING, DONE }

@@ -37,6 +37,8 @@ Play ストアに出さず自分の Pixel 9a にサイドロードするだけ�
 | DI | **手動 DI**（`AppContainer` クラス） | Hilt は KSP との組み合わせでビルドが不安定になりがち。単一モジュールの個人アプリに Hilt は過剰。**Hilt を導入しないこと** |
 | ナビゲーション | Navigation Compose | |
 | 日時 | `java.time`（`kotlinx-datetime` は不要） | minSdk 34 なので desugaring も不要 |
+| 2秒動画の撮影 | CameraX（core / camera2 / lifecycle / video / view） | 評価画面の2秒動画。撮影は CameraX |
+| 2秒動画の再生 | Media3 ExoPlayer（TextureView） | VideoView（SurfaceView）は Compose の角丸の中で描画されなかったため。TextureView に描く |
 
 **追加ライブラリを勝手に増やさない。** 必要になったら理由を添えて提案し、承認を得てから入れる。
 

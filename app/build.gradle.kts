@@ -80,6 +80,16 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.okhttp)
 
+    // 2秒動画。撮影だけ CameraX、再生は Android の VideoView。
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.video)
+    implementation(libs.androidx.camera.view)
+
+    // 2秒動画の再生。TextureView に描くので Compose の角丸の中でも映像が消えない。
+    implementation(libs.androidx.media3.exoplayer)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

@@ -36,6 +36,9 @@
         <package android:name="in.krosbits.musicolet" />
     </queries>
 
+    <!-- 評価画面の2秒動画。撮影の瞬間に実行時許可を求める。音声は録らないので RECORD_AUDIO は宣言しない。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <application
         android:name=".TaskTimerApp"
         android:allowBackup="true"

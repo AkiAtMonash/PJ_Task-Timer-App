@@ -31,6 +31,9 @@
 
 <!-- 再起動後のアラーム復元 -->
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+<!-- 評価画面の2秒動画（任意）。撮影の瞬間に実行時許可を求める。音声は録らないので RECORD_AUDIO は宣言しない -->
+<uses-permission android:name="android.permission.CAMERA" />
 ```
 
 ---
@@ -170,6 +173,14 @@ WindowManager.LayoutParams(
 Android 13 以降、実行時パーミッション。初回起動時に `rememberLauncherForActivityResult` で要求する。
 **拒否されるとこのアプリは根本的に成立しない**ので、拒否された場合は
 「このアプリは通知なしでは機能しません」と明示して設定画面への導線を出す。
+
+### 2.6 `CAMERA`（2秒動画・任意）
+
+評価画面の2秒動画でだけ使う。撮影画面を開いた時点で実行時許可を求める。
+**拒否されてもアプリは成立する**ので、動画なしで評価・記録を続ける。
+`RECORD_AUDIO` は宣言しない（音声を録らない）。`PreviewView` と `VideoCapture` は
+CameraX が面倒を見るが、カメラが無い・他アプリが使用中などの失敗は `try/catch` で拾い、
+撮影画面にメッセージを出して閉じる。
 
 ---
 

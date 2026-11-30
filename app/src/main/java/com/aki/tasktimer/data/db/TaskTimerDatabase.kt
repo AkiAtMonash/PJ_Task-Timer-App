@@ -34,7 +34,7 @@ import com.aki.tasktimer.data.db.entity.TaskPresetEntity
         ExtensionPresetEntity::class,
         SyncQueueEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -115,6 +115,18 @@ abstract class TaskTimerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 → v4：評価の2秒動画（2026-11-28）。
+         * sessions に videoPath を足す（既存行は null＝動画なし）。
+         *
+         * SQL は app/schemas/com.aki.tasktimer.data.db.TaskTimerDatabase/4.json の createSql と同一。
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE `sessions` ADD COLUMN `videoPath` TEXT")
+            }
+        }
+
         fun build(context: Context): TaskTimerDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -122,7 +134,7 @@ abstract class TaskTimerDatabase : RoomDatabase() {
                 DB_NAME,
             )
                 .addCallback(seedCallback)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }
