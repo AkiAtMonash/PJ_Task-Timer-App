@@ -1,5 +1,9 @@
 # CLAUDE.md — Claude Code への指示書
 
+## 知識の置き場所
+
+この PJ の知識（決まっていること・いまの状態・次の一手・用語集・決定記録・タスク）は `~/dev/knowledge-base/PJ_task-timer-app/` にある。作業の前にマスターページ `~/dev/knowledge-base/PJ_task-timer-app/02_facts/PJ_task-timer-app.md` を読む。
+
 ## このプロジェクトについて
 
 Pixel 9a 用のネイティブ Android アプリ「TaskTimer」を、**ゼロから**実装する。
