@@ -44,6 +44,9 @@ abstract class SessionDao {
     @Query("SELECT * FROM sessions WHERE id = :id")
     abstract suspend fun getById(id: Long): SessionEntity?
 
+    @Query("SELECT id FROM sessions WHERE status = 'DONE' ORDER BY startedAt ASC")
+    abstract suspend fun getFinishedIds(): List<Long>
+
     @Query("SELECT * FROM sessions WHERE status = 'DONE' ORDER BY startedAt DESC")
     abstract fun observeFinished(): Flow<List<SessionEntity>>
 
@@ -209,12 +212,11 @@ abstract class SessionDao {
     }
 
     /**
-     * CREATE が積まれたことのあるセッションだけ FINISH を積む。
-     * 同期 OFF のときに始めたセッションは Notion にページが無いので、終了だけ送っても意味がない
-     * （「連携 ON 後に始めた分だけ送る」という決め事をここで実現している）。
+     * 終了を積む。D1 への送信は id で上書きするので、開始（CREATE）を送っていなくても
+     * 終了だけで完了の行ができる。だから Notion 時代の「CREATE を積んだものだけ」という絞りはやめた
+     * （同期を途中で ON にしたときの、その時点で動いていた記録も残る）。
      */
     private suspend fun enqueueFinishIfTracked(sessionId: Long, now: Long) {
-        if (countCreateQueued(sessionId) == 0) return
         insertSyncQueue(
             SyncQueueEntity(sessionId = sessionId, operation = SyncOperation.FINISH, createdAt = now),
         )

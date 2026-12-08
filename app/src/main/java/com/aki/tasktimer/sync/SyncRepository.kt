@@ -40,6 +40,25 @@ class SyncRepository(
         syncTrigger.requestSync()
     }
 
+    /**
+     * 端末にある記録を全部、送信待ちに積み直す。終わった記録は FINISH、動いている記録は CREATE。
+     * 送り先（D1）は同じ id を上書きするので、すでに送った分を積んでも重複しない。
+     * 連携が切れていた間（2026-11-28〜12-08）の記録を取り戻すために足した。
+     * 積んだ件数を返す。
+     */
+    suspend fun enqueueAll(now: Long): Int {
+        val finished = sessionDao.getFinishedIds()
+        finished.forEach { id ->
+            syncQueueDao.insert(SyncQueueEntity(sessionId = id, operation = SyncOperation.FINISH, createdAt = now))
+        }
+        val running = sessionDao.getRunning()
+        if (running != null) {
+            syncQueueDao.insert(SyncQueueEntity(sessionId = running.id, operation = SyncOperation.CREATE, createdAt = now))
+        }
+        syncTrigger.requestSync()
+        return finished.size + (if (running != null) 1 else 0)
+    }
+
     /** 溜まっている分を今すぐ送る。 */
     fun requestSync() = syncTrigger.requestSync()
 

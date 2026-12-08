@@ -34,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -173,7 +175,7 @@ fun SettingsScreen(
             )
 
             Spacer(modifier = Modifier.height(24.dp))
-            SectionTitle("Notion 連携")
+            SectionTitle("D1 連携")
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +184,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("タイムログに自動で記録する", color = OnInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     if (!uiState.hasToken) {
-                        Text("トークンを保存すると ON にできます", color = OnInkMuted, fontSize = 12.sp)
+                        Text("合言葉を保存すると ON にできます", color = OnInkMuted, fontSize = 12.sp)
                     }
                 }
                 Switch(
@@ -193,11 +195,11 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            SectionTitle("トークン")
+            SectionTitle("合言葉")
 
             if (uiState.tokenUnreadable) {
                 Text(
-                    text = "保存していたトークンが読めなくなりました。もう一度貼り付けてください。",
+                    text = "保存していた合言葉が読めなくなりました。もう一度貼り付けてください。",
                     color = Warn,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -214,10 +216,11 @@ fun SettingsScreen(
             OutlinedTextField(
                 value = uiState.tokenInput,
                 onValueChange = viewModel::setTokenInput,
-                label = { Text(if (uiState.hasToken) "新しいトークンで置き換える" else "Notion のインテグレーショントークン") },
-                placeholder = { Text("ntn_…") },
-                singleLine = true,
+                label = { Text(if (uiState.hasToken) "新しい合言葉で置き換える" else "life-logs-ingest の WEBHOOK_SECRET") },
+                                singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
+                // 日本語入力がかなや全角に変換しないよう、パスワード用の英字キーボードを出す。
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -237,23 +240,6 @@ fun SettingsScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            SectionTitle("データベース ID")
-
-            OutlinedTextField(
-                value = uiState.databaseIdInput,
-                onValueChange = viewModel::setDatabaseIdInput,
-                label = { Text("⏱️ DB_タイムログ の ID") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            SecondaryButton(
-                text = "保存",
-                onClick = viewModel::saveDatabaseId,
-                enabled = uiState.databaseIdInput.trim().isNotEmpty() && uiState.databaseIdInput.trim() != uiState.databaseId,
-            )
 
             Spacer(modifier = Modifier.height(24.dp))
             SectionTitle("送信状況")
@@ -292,6 +278,13 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            SecondaryButton(
+                text = "端末の記録を全部送り直す",
+                onClick = viewModel::resendAll,
+                enabled = uiState.syncEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             if (BuildConfig.DEBUG) {
                 Spacer(modifier = Modifier.height(32.dp))

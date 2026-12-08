@@ -98,10 +98,14 @@ class SettingsViewModel(
     fun saveToken() {
         val token = _uiState.value.tokenInput.trim()
         if (token.isEmpty()) return
+        if (!com.aki.tasktimer.sync.D1Api.isValidSecret(token)) {
+            _uiState.update { it.copy(message = "半角英数字と記号だけで入れてください（全角やかなが混ざっています）") }
+            return
+        }
         viewModelScope.launch {
             runCatching { settingsRepository.saveToken(token) }
                 .onSuccess {
-                    _uiState.update { it.copy(tokenInput = "", tokenUnreadable = false, message = "トークンを保存しました") }
+                    _uiState.update { it.copy(tokenInput = "", tokenUnreadable = false, message = "合言葉を保存しました") }
                 }
                 .onFailure { e -> _uiState.update { it.copy(message = "保存できませんでした: ${e.message}") } }
         }
@@ -110,14 +114,14 @@ class SettingsViewModel(
     fun clearToken() {
         viewModelScope.launch {
             settingsRepository.clearToken()
-            _uiState.update { it.copy(tokenUnreadable = false, message = "トークンを削除し、連携を OFF にしました") }
+            _uiState.update { it.copy(tokenUnreadable = false, message = "合言葉を削除し、連携を OFF にしました") }
         }
     }
 
     fun setSyncEnabled(enabled: Boolean) {
         val state = _uiState.value
         if (enabled && !state.hasToken) {
-            _uiState.update { it.copy(message = "先にトークンを保存してください") }
+            _uiState.update { it.copy(message = "先に合言葉を保存してください") }
             return
         }
         viewModelScope.launch {
@@ -141,6 +145,19 @@ class SettingsViewModel(
         viewModelScope.launch {
             syncRepository.retryAllFailed()
             _uiState.update { it.copy(message = "失敗した分を送り直します") }
+        }
+    }
+
+    /** 端末にある記録を全部、送り先（D1）へ送り直す。同じ行は上書きされるので重複しない。 */
+    fun resendAll() {
+        if (!_uiState.value.syncEnabled) {
+            _uiState.update { it.copy(message = "先に連携を ON にしてください") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { syncRepository.enqueueAll(System.currentTimeMillis()) }
+                .onSuccess { n -> _uiState.update { it.copy(message = "端末の記録 $n 件を送り直します") } }
+                .onFailure { e -> _uiState.update { it.copy(message = "積めませんでした: ${e.message}") } }
         }
     }
 

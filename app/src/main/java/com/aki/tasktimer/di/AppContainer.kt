@@ -11,7 +11,7 @@ import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
 import com.aki.tasktimer.data.video.VideoStore
 import com.aki.tasktimer.permission.PermissionChecker
-import com.aki.tasktimer.sync.NotionApi
+import com.aki.tasktimer.sync.D1Api
 import com.aki.tasktimer.sync.SyncRepository
 import com.aki.tasktimer.sync.SyncTrigger
 import com.aki.tasktimer.sync.WorkManagerSyncTrigger
@@ -56,7 +56,7 @@ class AppContainer(context: Context) {
 
     val deadlineScheduler: DeadlineScheduler by lazy { AlarmScheduler(appContext) }
 
-    val notionApi: NotionApi by lazy { NotionApi() }
+    val d1Api: D1Api by lazy { D1Api() }
 
     val vibration: Vibration by lazy { Vibration(appContext) }
 
