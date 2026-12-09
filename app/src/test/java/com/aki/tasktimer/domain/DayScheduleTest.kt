@@ -16,12 +16,13 @@ private fun at(hour: Int, minute: Int = 0, day: Int = 12) =
 
 private fun timed(title: String, from: Long, to: Long) = CalendarEvent(title, from, to, allDay = false)
 
-/** 終日の予定。端末の時間帯に関係なく UTC の 0:00〜翌 0:00 で入る */
-private fun allDay(title: String, day: Int) = CalendarEvent(
+/** 終日の予定。端末の時間帯に関係なく UTC の 0:00〜翌 0:00 で入る。[lastDay] まで続く帯にもできる */
+private fun allDay(title: String, day: Int, lastDay: Int = day, calendar: String = "") = CalendarEvent(
     title = title,
     begin = LocalDateTime.of(2026, 10, day, 0, 0).toInstant(ZoneOffset.UTC).toEpochMilli(),
-    end = LocalDateTime.of(2026, 10, day + 1, 0, 0).toInstant(ZoneOffset.UTC).toEpochMilli(),
+    end = LocalDateTime.of(2026, 10, lastDay + 1, 0, 0).toInstant(ZoneOffset.UTC).toEpochMilli(),
     allDay = true,
+    calendarName = calendar,
 )
 
 class DayScheduleTest {
@@ -45,6 +46,33 @@ class DayScheduleTest {
     @Test
     fun `タスクの印が無い終日の予定は出さない`() {
         val schedule = buildDaySchedule(listOf(allDay("自宅", day = 12)), now = at(14), zone = TOKYO)
+        assertTrue(schedule.isEmpty)
+    }
+
+    @Test
+    fun `タスクカレンダーの予定は印が無くてもタスクに入る`() {
+        val schedule = buildDaySchedule(listOf(allDay("[卒論] 2章を書く", day = 12, calendar = "タスク")), now = at(14), zone = TOKYO)
+        assertEquals(listOf("[卒論] 2章を書く"), schedule.tasks)
+    }
+
+    @Test
+    fun `着手日から締切までの帯は、帯の中の日なら毎日出る`() {
+        val band = listOf(allDay("[卒論] 2章を書く", day = 10, lastDay = 14, calendar = "タスク"))
+        assertEquals(listOf("[卒論] 2章を書く"), buildDaySchedule(band, now = at(0, 30, day = 10), zone = TOKYO).tasks)
+        assertEquals(listOf("[卒論] 2章を書く"), buildDaySchedule(band, now = at(14), zone = TOKYO).tasks)
+        assertEquals(listOf("[卒論] 2章を書く"), buildDaySchedule(band, now = at(23, 59, day = 14), zone = TOKYO).tasks)
+    }
+
+    @Test
+    fun `帯の前の日と締切の翌日には出ない`() {
+        val band = listOf(allDay("[卒論] 2章を書く", day = 10, lastDay = 14, calendar = "タスク"))
+        assertTrue(buildDaySchedule(band, now = at(23, day = 9), zone = TOKYO).isEmpty)
+        assertTrue(buildDaySchedule(band, now = at(1, day = 15), zone = TOKYO).isEmpty)
+    }
+
+    @Test
+    fun `ほかのカレンダーの印の無い終日の帯は出さない`() {
+        val schedule = buildDaySchedule(listOf(allDay("旅行", day = 10, lastDay = 14, calendar = "予定")), now = at(14), zone = TOKYO)
         assertTrue(schedule.isEmpty)
     }
 

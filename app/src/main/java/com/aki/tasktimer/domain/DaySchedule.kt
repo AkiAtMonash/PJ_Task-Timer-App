@@ -12,7 +12,7 @@ import java.time.ZoneOffset
  * カレンダーを開けないので、決める画面の中に出す。
  */
 data class DaySchedule(
-    /** 題名に「#タスク」が付いた今日の予定。題名から印は外してある */
+    /** 「タスク」カレンダーの予定と、題名に「#タスク」が付いた予定のうち今日にかかるもの。題名から印は外してある */
     val tasks: List<String> = emptyList(),
     /** いまから今日の終わりまで。上から時刻順で、予定の無い時間は [ScheduleRow.Gap] が挟まる */
     val rows: List<ScheduleRow> = emptyList(),
@@ -39,6 +39,9 @@ sealed interface ScheduleRow {
 
 private const val TASK_TAG = "#タスク"
 
+/** タスクだけを入れる Google カレンダーの名前。ここの予定は題名に印が無くてもタスクとして扱う */
+const val TASK_CALENDAR_NAME = "タスク"
+
 /** 題名に付けている分類の印。欄の名前で分かるので、出すときは外す */
 private val TAG_PATTERN = Regex("""\s*#(タスク|予定)""")
 
@@ -47,7 +50,8 @@ private const val MINUTE_MS = 60_000L
 /**
  * 予定を「タスク」と「予定」に振り分ける。
  *
- * - タスク：題名に「#タスク」が付いた今日の予定（Aki のカレンダーでは全部終日）
+ * - タスク：「タスク」カレンダーの予定と、題名に「#タスク」が付いた予定のうち、今日にかかるもの。
+ *   「タスク」カレンダーの予定は着手日から締切までの数日にわたる終日の帯なので、今日が帯の中なら出す
  * - 予定：それ以外の、時刻つきで、まだ終わっていないもの
  * - 「#タスク」の付かない終日の予定は出さない。大学アカウントの「自宅」のような勤務場所が毎日並んでしまうため
  */
@@ -59,9 +63,10 @@ fun buildDaySchedule(events: List<CalendarEvent>, now: Long, zone: ZoneId): DayS
 
     fun CalendarEvent.isToday() =
         if (allDay) begin <= todayInUtc && todayInUtc < end else begin < dayEnd && end > now
+    fun CalendarEvent.isTask() = calendarName == TASK_CALENDAR_NAME || TASK_TAG in title
     fun CalendarEvent.cleanTitle() = title.replace(TAG_PATTERN, "").trim()
 
-    val (taskEvents, others) = events.filter { it.isToday() }.partition { TASK_TAG in it.title }
+    val (taskEvents, others) = events.filter { it.isToday() }.partition { it.isTask() }
 
     val rows = buildList {
         var cursor = now

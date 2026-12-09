@@ -10,4 +10,6 @@ data class CalendarEvent(
     val begin: Long,
     val end: Long,
     val allDay: Boolean,
+    /** 予定が入っているカレンダーの表示名（「タスク」など） */
+    val calendarName: String = "",
 )

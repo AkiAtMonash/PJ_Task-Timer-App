@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import com.aki.tasktimer.data.model.CalendarEvent
 import com.aki.tasktimer.domain.DaySchedule
+import com.aki.tasktimer.domain.TASK_CALENDAR_NAME
 import com.aki.tasktimer.domain.buildDaySchedule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,11 +41,15 @@ private fun Context.readTodayEvents(now: Long, zone: ZoneId): List<CalendarEvent
         CalendarContract.Instances.BEGIN,
         CalendarContract.Instances.END,
         CalendarContract.Instances.ALL_DAY,
+        CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
     )
-    // 各アカウントの本人のカレンダーだけ読む。部活の共有カレンダーや祝日は「自分が次に何をするか」の役に立たない。
-    val selection = "${CalendarContract.Calendars.IS_PRIMARY} = 1"
+    // 各アカウントの本人のカレンダーと、タスク専用の「タスク」カレンダーだけ読む。
+    // 部活の共有カレンダーや祝日は「自分が次に何をするか」の役に立たない。
+    // 「タスク」カレンダーは本人が追加で作ったカレンダーなので、本人のカレンダーの条件には入らない（2026-12-09）。
+    val selection = "(${CalendarContract.Calendars.IS_PRIMARY} = 1 OR " +
+        "${CalendarContract.Instances.CALENDAR_DISPLAY_NAME} = ?)"
     return try {
-        contentResolver.query(uri, projection, selection, null, null)?.use { cursor ->
+        contentResolver.query(uri, projection, selection, arrayOf(TASK_CALENDAR_NAME), null)?.use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     add(
@@ -53,6 +58,7 @@ private fun Context.readTodayEvents(now: Long, zone: ZoneId): List<CalendarEvent
                             begin = cursor.getLong(1),
                             end = cursor.getLong(2),
                             allDay = cursor.getInt(3) == 1,
+                            calendarName = cursor.getString(4).orEmpty(),
                         ),
                     )
                 }
