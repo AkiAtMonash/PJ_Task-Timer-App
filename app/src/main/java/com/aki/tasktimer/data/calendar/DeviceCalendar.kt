@@ -9,9 +9,13 @@ import com.aki.tasktimer.data.model.CalendarEvent
 import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.TASK_CALENDAR_NAME
 import com.aki.tasktimer.domain.buildDaySchedule
+import com.aki.tasktimer.domain.TaskItem
+import com.aki.tasktimer.domain.parseCalendarTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.ZoneId
 
 fun Context.hasCalendarPermission(): Boolean =
@@ -67,5 +71,58 @@ private fun Context.readTodayEvents(now: Long, zone: ZoneId): List<CalendarEvent
     } catch (e: SecurityException) {
         // 読む直前に許可を外された場合。予定が出ないだけで、タスクの開始は続けられる。
         null
+    }
+}
+
+/**
+ * 「タスク」カレンダーの締切つきタスク（タスクタブの「カレンダー」欄）。許可が無ければ空。
+ *
+ * 今日から 120 日先までに帯がかかるもので、題名が `[PJ名] やること` の形、✅ の付いていないもの。
+ * このカレンダーはタスクだけを入れる場所なので、詳細画面に出すために説明欄も読む
+ * （ほかのカレンダーの説明欄は読まない。振込先などが入っていることがあるため）。
+ */
+suspend fun Context.loadCalendarTasks(): List<TaskItem> = withContext(Dispatchers.IO) {
+    if (!hasCalendarPermission()) return@withContext emptyList()
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+        ContentUris.appendId(it, today.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        ContentUris.appendId(it, today.plusDays(120).atStartOfDay(zone).toInstant().toEpochMilli())
+    }.build()
+    val projection = arrayOf(
+        CalendarContract.Instances.EVENT_ID,
+        CalendarContract.Instances.TITLE,
+        CalendarContract.Instances.DESCRIPTION,
+        CalendarContract.Instances.END,
+        CalendarContract.Instances.ALL_DAY,
+    )
+    val selection = "${CalendarContract.Instances.CALENDAR_DISPLAY_NAME} = ?"
+    try {
+        contentResolver.query(uri, projection, selection, arrayOf(TASK_CALENDAR_NAME), null)?.use { c ->
+            val seen = mutableSetOf<Long>()
+            buildList {
+                while (c.moveToNext()) {
+                    val eventId = c.getLong(0)
+                    if (!seen.add(eventId)) continue
+                    val end = c.getLong(3)
+                    val allDay = c.getInt(4) == 1
+                    // 終日の予定の終了日はその日を含まず、UTC の 0:00 で入っている。
+                    val lastDay = if (allDay) {
+                        Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1)
+                    } else {
+                        Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
+                    }
+                    if (lastDay.isBefore(today.minusDays(1))) continue
+                    parseCalendarTask(
+                        id = "cal:$eventId",
+                        title = c.getString(1).orEmpty(),
+                        description = c.getString(2).orEmpty(),
+                        lastDay = lastDay,
+                    )?.let { add(it) }
+                }
+            }
+        } ?: emptyList()
+    } catch (e: SecurityException) {
+        emptyList()
     }
 }

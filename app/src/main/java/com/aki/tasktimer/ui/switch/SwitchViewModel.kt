@@ -14,6 +14,13 @@ import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.FREQUENT_MIN_USES
 import com.aki.tasktimer.domain.RECENT_CANDIDATE_COUNT
 import com.aki.tasktimer.domain.buildCandidateSections
+import com.aki.tasktimer.data.tasks.RunningTask
+import com.aki.tasktimer.data.tasks.TaskList
+import com.aki.tasktimer.domain.PjStyle
+import com.aki.tasktimer.domain.TaskItem
+import com.aki.tasktimer.domain.TaskSection
+import com.aki.tasktimer.domain.buildTaskSections
+import com.aki.tasktimer.domain.tag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +37,9 @@ import kotlinx.coroutines.launch
  */
 enum class SwitchStep { RATING, CANDIDATES, DETAIL }
 
+/** 候補画面のタブ。開くと必ず「タスク」から（knowledge-base 04_records/日報/用語集）。 */
+enum class CandidateTab { TASKS, USUAL }
+
 /** 次のセッションの下書き。名前は候補画面、残りは詳細画面で埋まる。 */
 data class TaskDraft(
     val name: String = "",
@@ -38,6 +48,8 @@ data class TaskDraft(
     val plannedMinutes: Int? = null,
     /** 予定時間の自由入力欄の文字列 */
     val plannedInput: String = "",
+    /** タスクタブの札から選んだときの、その札。詳細画面に本文を出し、終えるときに完了にできる */
+    val task: TaskItem? = null,
 )
 
 data class SwitchUiState(
@@ -45,6 +57,18 @@ data class SwitchUiState(
     val runningSession: Session?,
     /** 名前の候補。タグごとのまとまりと「最近」（画面の余白に合わせた削りは画面側） */
     val candidates: CandidateSections = CandidateSections(),
+    val tab: CandidateTab = CandidateTab.TASKS,
+    /** タスクタブの欄。上から カレンダー → PJ_KnowledgeBase → 各 PJ */
+    val taskSections: List<TaskSection> = emptyList(),
+    val taskStyles: Map<String, PjStyle> = emptyMap(),
+    /** 「ほか N 件」を押して開いた PJ。次の切り替えではまた閉じた状態から始める */
+    val expandedPjs: Set<String> = emptySet(),
+    /** いま計測中のタスクがタスクタブから始めたものなら、それ。評価画面に「このタスクは完了」を出す */
+    val runningTask: RunningTask? = null,
+    /** 評価画面の「このタスクは完了」 */
+    val completeTask: Boolean = false,
+    /** タスクの札を長押しして中身を見ているタスク */
+    val peekTask: TaskItem? = null,
     val rating: Rating = Rating.NORMAL,
     val ratingNote: String = "",
     val draft: TaskDraft = TaskDraft(),
@@ -79,7 +103,15 @@ class SwitchViewModel(
     private val startMusic: () -> Unit = {},
     /** 今日のタスクと予定を読む。許可が無ければ null。画面側がスマホのカレンダーの読み取りを差し込む。 */
     private val loadSchedule: suspend () -> DaySchedule? = { null },
+    /** タスクタブの一覧（最後に取れたもの → サーバーから取り直したもの）。 */
+    private val taskTab: TaskTabSource? = null,
 ) : ViewModel() {
+
+    private var taskList = TaskList(emptyList(), emptyMap())
+    private var calendarTasks: List<TaskItem> = emptyList()
+    private var doneIds: Set<String> = emptySet()
+    private var presetsLastUsed: Map<String, Long> = emptyMap()
+    private var allPresets: List<TaskPreset> = emptyList()
 
     private val _uiState = MutableStateFlow(
         SwitchUiState(step = SwitchStep.RATING, runningSession = null),
@@ -98,9 +130,80 @@ class SwitchViewModel(
             combine(
                 presetRepository.observeTaskPresets(),
                 presetRepository.observeRecentTaskPresets(FREQUENT_MIN_USES, RECENT_CANDIDATE_COUNT),
-            ) { presets, recent -> buildCandidateSections(presets, recent) }
-                .collect { candidates -> _uiState.update { it.copy(candidates = candidates) } }
+            ) { presets, recent -> presets to buildCandidateSections(presets, recent) }
+                .collect { (presets, candidates) ->
+                    presetsLastUsed = presets.associate { it.name to it.lastUsedAt }
+                    allPresets = presets
+                    _uiState.update { it.copy(candidates = candidates) }
+                    rebuildTaskSections()
+                }
         }
+        loadTaskTab()
+    }
+
+
+    /** タスクタブを読み込む。まず端末に残っている一覧で描き、取り直せたら描き直す。 */
+    private fun loadTaskTab() {
+        val source = taskTab ?: return
+        viewModelScope.launch {
+            val running = runCatching { source.runningTask() }.getOrNull()
+            _uiState.update { it.copy(runningTask = running) }
+            doneIds = runCatching { source.doneIds() }.getOrDefault(emptySet())
+            taskList = runCatching { source.cached() }.getOrDefault(taskList)
+            calendarTasks = runCatching { source.calendarTasks() }.getOrDefault(emptyList())
+            rebuildTaskSections()
+            runCatching { source.refresh() }.getOrNull()?.let {
+                taskList = it
+                rebuildTaskSections()
+            }
+            runCatching { source.flushDone() }
+        }
+    }
+
+    private fun rebuildTaskSections() {
+        val sections = buildTaskSections(taskList.items, calendarTasks, taskList.styles, doneIds, presetsLastUsed)
+        _uiState.update { it.copy(taskSections = sections, taskStyles = taskList.styles) }
+    }
+
+    fun selectTab(tab: CandidateTab) = _uiState.update { it.copy(tab = tab) }
+
+    fun expandPj(pj: String) = _uiState.update { it.copy(expandedPjs = it.expandedPjs + pj) }
+
+    fun peek(task: TaskItem) = _uiState.update { it.copy(peekTask = task) }
+
+    fun closePeek() = _uiState.update { it.copy(peekTask = null) }
+
+    /** 中身の表示をもう一度押したとき。札を押したのと同じく始める画面へ進む。 */
+    fun openPeek() {
+        val task = _uiState.value.peekTask ?: return
+        _uiState.update { it.copy(peekTask = null) }
+        selectTask(task)
+    }
+
+    fun setCompleteTask(complete: Boolean) = _uiState.update { it.copy(completeTask = complete) }
+
+    /**
+     * タスクタブの札を押したとき。タグは PJ ごとに決めた 1 つを付ける。
+     * 前にも同じ名前で始めたことがあれば、そのときのゴールと予定時間を入れる（いつもの札と同じ）。
+     */
+    fun selectTask(task: TaskItem) {
+        val styles = _uiState.value.taskStyles
+        val preset = allPresets.firstOrNull { it.name == task.name }
+        _uiState.update {
+            it.copy(
+                step = SwitchStep.DETAIL,
+                draft = TaskDraft(
+                    name = task.name,
+                    tag = task.tag(styles),
+                    goal = preset?.lastGoal ?: "",
+                    plannedMinutes = preset?.lastPlannedMinutes,
+                    plannedInput = preset?.lastPlannedMinutes
+                        ?.takeIf { m -> m !in PLANNED_MINUTE_PRESETS }?.toString() ?: "",
+                    task = task,
+                ),
+            )
+        }
+        refreshSchedule()
     }
 
     /**
@@ -141,7 +244,7 @@ class SwitchViewModel(
         val state = _uiState.value
         // ◯/✕ は理由が必須。空なら進ませない（UI 側でもボタンを無効化するが二重に守る）。
         if (state.rating != Rating.NORMAL && state.ratingNote.isBlank()) return
-        _uiState.update { it.copy(step = SwitchStep.CANDIDATES) }
+        _uiState.update { it.copy(step = SwitchStep.CANDIDATES, tab = CandidateTab.TASKS, expandedPjs = emptySet()) }
     }
 
     // ---- Step 2（候補画面：名前を決める） ----
@@ -174,7 +277,7 @@ class SwitchViewModel(
     }
 
     fun setName(name: String) =
-        _uiState.update { it.copy(draft = it.draft.copy(name = name.replace("\n", ""))) }
+        _uiState.update { it.copy(draft = it.draft.copy(name = name.replace("\n", ""), task = null)) }
 
     // ---- Step 3（詳細画面：タグ・ゴール・予定時間を決めて開始） ----
 
@@ -231,6 +334,13 @@ class SwitchViewModel(
                     usedAt = at,
                 )
             }.onSuccess {
+                taskTab?.let { source ->
+                    runCatching {
+                        val finished = state.runningTask
+                        if (state.completeTask && finished != null && state.runningSession != null) source.markDone(finished)
+                        source.setRunningTask(draft.task?.let { t -> RunningTask(t.id, t.kind, name) })
+                    }
+                }
                 if (state.playMusic) startMusic()
                 _uiState.update { it.copy(isSaving = false, done = true) }
             }.onFailure { e ->
@@ -284,4 +394,16 @@ class SwitchViewModel(
         // 2026-09-07 Aki の希望で 10 / 50 / 180 / 240 を追加、25 / 45 / 90 を削除。
         val PLANNED_MINUTE_PRESETS = listOf(10, 15, 30, 50, 60, 120, 180, 240)
     }
+}
+
+/** 切り替えフローがタスクタブに使うもの。テストでは差し替える。 */
+interface TaskTabSource {
+    suspend fun cached(): TaskList
+    suspend fun refresh(): TaskList?
+    suspend fun calendarTasks(): List<TaskItem>
+    suspend fun doneIds(): Set<String>
+    suspend fun runningTask(): RunningTask?
+    suspend fun setRunningTask(task: RunningTask?)
+    suspend fun markDone(task: RunningTask)
+    suspend fun flushDone()
 }

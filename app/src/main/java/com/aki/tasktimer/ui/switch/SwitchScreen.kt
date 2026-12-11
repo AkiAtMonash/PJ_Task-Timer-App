@@ -66,6 +66,29 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aki.tasktimer.TaskTimerApp
 import com.aki.tasktimer.data.calendar.hasCalendarPermission
 import com.aki.tasktimer.data.calendar.loadDaySchedule
+import com.aki.tasktimer.data.calendar.loadCalendarTasks
+import com.aki.tasktimer.data.tasks.RunningTask
+import com.aki.tasktimer.domain.TaskItem
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.text.style.TextOverflow
+import com.aki.tasktimer.domain.TASKS_SHOWN_PER_PJ
+import com.aki.tasktimer.domain.TaskKind
+import com.aki.tasktimer.domain.color
+import com.aki.tasktimer.domain.dueLabel
+import com.aki.tasktimer.ui.theme.Accent
+import com.aki.tasktimer.ui.theme.InkVariant
 import com.aki.tasktimer.data.model.Rating
 import com.aki.tasktimer.data.model.Session
 import com.aki.tasktimer.data.model.Tag
@@ -120,6 +143,17 @@ fun SwitchScreen(
                 }
             },
             loadSchedule = { app.loadDaySchedule() },
+            taskTab = object : TaskTabSource {
+                val repo = app.container.taskTabRepository
+                override suspend fun cached() = repo.cached()
+                override suspend fun refresh() = repo.refresh()
+                override suspend fun calendarTasks() = app.loadCalendarTasks()
+                override suspend fun doneIds() = repo.doneIds()
+                override suspend fun runningTask() = repo.runningTask()
+                override suspend fun setRunningTask(task: RunningTask?) = repo.setRunningTask(task)
+                override suspend fun markDone(task: RunningTask) = repo.markDone(task)
+                override suspend fun flushDone() = repo.flushDone()
+            },
         )
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -357,6 +391,13 @@ private fun RatingChoice(
 
         Spacer(modifier = Modifier.weight(1f))
 
+        // タスクタブから始めた作業だけ。オンで次を始めると、そのタスクはもう出てこない（ファイルは Mac が 99_trash へ移す）。
+        val runningTask = state.runningTask
+        if (runningTask != null && runningTask.name == state.runningSession?.name) {
+            CompleteTaskToggle(checked = state.completeTask, onChange = viewModel::setCompleteTask)
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
         PrimaryButton(
             text = "次へ",
             onClick = proceed,
@@ -409,11 +450,22 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
         viewModel.selectPreset(preset)
     }
 
+    // 長押しで中身を見ているあいだは、後ろの一覧をぼかす（LINE のトークの長押しと同じ見え方）。
+    state.peekTask?.let { task ->
+        TaskPeekDialog(
+            task = task,
+            color = Color(task.color(state.taskStyles)),
+            onOpen = { keyboard?.hide(); viewModel.openPeek() },
+            onDismiss = viewModel::closePeek,
+        )
+    }
+    val peekBlur = if (state.peekTask != null) Modifier.blur(14.dp) else Modifier
+
     // 横画面は縦が縦画面の 3 分の 1 ほどしかなく、縦積みのままだと候補が 41 件中 6 件まで削られる。
     // 左に問いかけ・「最近」・入力欄、右の 7 割を候補だけに使う（2026-10-16 Aki の選択）。
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         Row(
-            modifier = Modifier.fillMaxSize().imePadding(),
+            modifier = Modifier.fillMaxSize().imePadding().then(peekBlur),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             Column(modifier = Modifier.width(300.dp).fillMaxHeight()) {
@@ -434,24 +486,30 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
                 }
                 NameField(state, viewModel, keyboard)
             }
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                val available = maxHeight.value
-                val groupsOnly = state.candidates.copy(recent = emptyList())
-                val candidates = remember(groupsOnly, available) {
-                    fitCandidateSections(groupsOnly, available, CANDIDATE_GRID_LANDSCAPE)
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                CandidateTabs(state.tab, viewModel::selectTab)
+                Spacer(modifier = Modifier.height(8.dp))
+                CandidatePager(state, viewModel, Modifier.weight(1f).fillMaxWidth(), keyboard) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val available = maxHeight.value
+                        val groupsOnly = state.candidates.copy(recent = emptyList())
+                        val candidates = remember(groupsOnly, available) {
+                            fitCandidateSections(groupsOnly, available, CANDIDATE_GRID_LANDSCAPE)
+                        }
+                        CandidateSectionsView(
+                            sections = candidates,
+                            selectedName = state.draft.name,
+                            onSelect = onSelect,
+                            spec = CANDIDATE_GRID_LANDSCAPE,
+                        )
+                    }
                 }
-                CandidateSectionsView(
-                    sections = candidates,
-                    selectedName = state.draft.name,
-                    onSelect = onSelect,
-                    spec = CANDIDATE_GRID_LANDSCAPE,
-                )
             }
         }
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    Column(modifier = Modifier.fillMaxSize().imePadding().then(peekBlur)) {
         Text(
             text = "次は何をする？",
             color = OnInk,
@@ -459,19 +517,23 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             fontWeight = FontWeight.Bold,
         )
         Spacer(modifier = Modifier.height(10.dp))
+        CandidateTabs(state.tab, viewModel::selectTab)
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // 候補を何個出すかは、この枠の高さで決める。入りきらないぶんは使用回数の少ない順に落とす。
-        // スクロールしないと見えない候補は作らない。
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val available = maxHeight.value
-            val candidates = remember(state.candidates, available) {
-                fitCandidateSections(state.candidates, available, CANDIDATE_GRID)
+        CandidatePager(state, viewModel, Modifier.weight(1f).fillMaxWidth(), keyboard) {
+            // 候補を何個出すかは、この枠の高さで決める。入りきらないぶんは使用回数の少ない順に落とす。
+            // スクロールしないと見えない候補は作らない。
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val available = maxHeight.value
+                val candidates = remember(state.candidates, available) {
+                    fitCandidateSections(state.candidates, available, CANDIDATE_GRID)
+                }
+                CandidateSectionsView(
+                    sections = candidates,
+                    selectedName = state.draft.name,
+                    onSelect = onSelect,
+                )
             }
-            CandidateSectionsView(
-                sections = candidates,
-                selectedName = state.draft.name,
-                onSelect = onSelect,
-            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -539,6 +601,7 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
+            draft.task?.let { TaskBodyBox(it) }
 
             Spacer(modifier = Modifier.height(14.dp))
             SectionLabel("タグ")
@@ -721,6 +784,319 @@ private fun TagGrid(selected: Tag?, onSelect: (Tag) -> Unit) {
                             maxLines = 1,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+// ---- タスクタブ（knowledge-base 04_records/日報/adr/0002） ----
+
+/** 「タスク」「いつもの」の切り替え。開くと必ず「タスク」から。 */
+@Composable
+private fun CandidateTabs(selected: CandidateTab, onSelect: (CandidateTab) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(InkVariant)
+            .padding(3.dp),
+    ) {
+        listOf(CandidateTab.TASKS to "タスク", CandidateTab.USUAL to "いつもの").forEach { (tab, label) ->
+            val on = tab == selected
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (on) OnInk else Color.Transparent)
+                    .clickable { onSelect(tab) }
+                    .padding(vertical = 7.dp),
+            ) {
+                Text(
+                    text = label,
+                    color = if (on) Color.Black else Color(0xFFAAAAAA),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+    }
+}
+
+/** タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。 */
+@Composable
+private fun TaskTabView(
+    state: SwitchUiState,
+    onSelect: (TaskItem) -> Unit,
+    onExpand: (String) -> Unit,
+    onPeek: (TaskItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val styles = state.taskStyles
+    Column(
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()),
+    ) {
+        if (state.taskSections.isEmpty()) {
+            Text(
+                text = "タスクがまだ読み込めていません。通信できる所で開き直すと出ます。",
+                color = OnInkMuted,
+                fontSize = 12.sp,
+            )
+        }
+        state.taskSections.forEach { section ->
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)) {
+                    if (!section.isCalendar) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Color(section.color)),
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                    }
+                    Text(text = section.title, color = OnInkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                val expanded = section.isCalendar || section.title in state.expandedPjs ||
+                    section.items.size <= TASKS_SHOWN_PER_PJ
+                val shown = if (expanded) section.items else section.items.take(TASKS_SHOWN_PER_PJ)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    shown.forEach { item ->
+                        TaskRow(
+                            item = item,
+                            color = Color(item.color(styles)),
+                            selected = state.draft.task?.id == item.id,
+                            onClick = { onSelect(item) },
+                            onLongClick = { onPeek(item) },
+                        )
+                    }
+                    if (!expanded) {
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.5.dp, InkVariant, RoundedCornerShape(12.dp))
+                                .clickable { onExpand(section.title) }
+                                .height(30.dp)
+                                .padding(horizontal = 14.dp),
+                        ) {
+                            Text(
+                                text = "ほか ${section.items.size - TASKS_SHOWN_PER_PJ} 件",
+                                color = Color(0xFFCCCCCC),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(item: TaskItem, color: Color, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(shape)
+            .background(color)
+            .then(if (selected) Modifier.border(3.dp, OnInk, shape) else Modifier)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+            )
+            .padding(horizontal = 14.dp),
+    ) {
+        Text(
+            text = item.name,
+            color = Ink,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        item.due?.let {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = it.dueLabel(), color = Ink.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+/** 詳細画面で、名前とタグのあいだに出すタスクの本文。 */
+@Composable
+private fun TaskBodyBox(task: TaskItem) {
+    val foot = listOfNotNull(
+        task.pj.takeIf { task.kind == TaskKind.CALENDAR },
+        task.due?.dueLabel(),
+        task.meta.takeIf { it.isNotBlank() },
+        task.id.takeIf { task.kind == TaskKind.FILE },
+    ).joinToString(" · ")
+    if (task.body.isBlank() && foot.isBlank()) return
+    Column(
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .heightIn(max = 170.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1F1F1F))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        if (task.body.isNotBlank()) {
+            Text(text = task.body, color = Color(0xFFDDDDDD), fontSize = 12.5.sp, lineHeight = 20.sp)
+        }
+        if (foot.isNotBlank()) {
+            Text(text = foot, color = OnInkMuted, fontSize = 10.5.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+/** 評価画面の「このタスクは完了」。 */
+@Composable
+private fun CompleteTaskToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(1.5.dp, if (checked) Accent else InkVariant, shape)
+            .clickable { onChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+    ) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Accent,
+                checkedThumbColor = Color.Black,
+            ),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(text = "このタスクは完了", color = OnInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+
+/**
+ * 「タスク」「いつもの」を左右のスワイプでも切り替える。上のタブを押しても同じ所へ動く。
+ * [usual] は「いつもの」のページの中身。
+ */
+@Composable
+private fun CandidatePager(
+    state: SwitchUiState,
+    viewModel: SwitchViewModel,
+    modifier: Modifier,
+    keyboard: SoftwareKeyboardController?,
+    usual: @Composable () -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = state.tab.ordinal) { CandidateTab.entries.size }
+    // タブを押したとき → ページを動かす
+    LaunchedEffect(state.tab) {
+        if (pager.currentPage != state.tab.ordinal) pager.animateScrollToPage(state.tab.ordinal)
+    }
+    // 指でめくったとき → タブを合わせる
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.collect { viewModel.selectTab(CandidateTab.entries[it]) }
+    }
+    HorizontalPager(
+        state = pager,
+        modifier = modifier,
+        verticalAlignment = Alignment.Top,
+        pageSpacing = 16.dp,
+    ) { page ->
+        if (CandidateTab.entries[page] == CandidateTab.TASKS) {
+            TaskTabView(
+                state = state,
+                onSelect = { task -> keyboard?.hide(); viewModel.selectTask(task) },
+                onExpand = viewModel::expandPj,
+                onPeek = viewModel::peek,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            usual()
+        }
+    }
+}
+
+/**
+ * タスクの札を長押ししたときの中身の表示。中身をもう一度押すと始める画面へ、外側を押すと閉じる。
+ */
+@Composable
+private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .padding(horizontal = 18.dp),
+        ) {
+            val foot = listOfNotNull(
+                task.due?.dueLabel(),
+                task.meta.takeIf { it.isNotBlank() },
+                task.id.takeIf { task.kind == TaskKind.FILE },
+            ).joinToString(" · ")
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF1F1F1F))
+                    .clickable(onClick = onOpen),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(color)
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                ) {
+                    Text(text = task.pj, color = Ink.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = task.name,
+                        color = Ink,
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Text(
+                    text = task.body.ifBlank { "本文はありません" },
+                    color = Color(0xFFDDDDDD),
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                )
+                if (foot.isNotBlank()) {
+                    Text(
+                        text = foot,
+                        color = OnInkMuted,
+                        fontSize = 10.5.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
         }
