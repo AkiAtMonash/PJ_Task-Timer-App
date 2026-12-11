@@ -1,6 +1,7 @@
 package com.aki.tasktimer.di
 
 import com.aki.tasktimer.data.tasks.TaskTabRepository
+import com.aki.tasktimer.data.payments.PaymentSummaryRepository
 import android.content.Context
 import com.aki.tasktimer.block.AppForegroundTracker
 import com.aki.tasktimer.data.db.TaskTimerDatabase
@@ -77,6 +78,11 @@ class AppContainer(context: Context) {
     /** 候補画面の「タスク」タブの一覧と完了の届け出。合言葉はタイムログの送信と同じもの。 */
     val taskTabRepository: TaskTabRepository by lazy {
         TaskTabRepository(appContext, secret = { settingsRepository.getToken() })
+    }
+
+    /** ホームの決済の欄に出す今月の集計。合言葉はタイムログの送信と同じもの。 */
+    val paymentSummaryRepository: PaymentSummaryRepository by lazy {
+        PaymentSummaryRepository(appContext, secret = { settingsRepository.getToken() })
     }
 
     /** 評価画面で撮る2秒動画の置き場。 */

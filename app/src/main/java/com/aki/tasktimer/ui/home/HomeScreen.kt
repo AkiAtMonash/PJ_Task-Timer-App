@@ -82,7 +82,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as TaskTimerApp
-    val viewModel: HomeViewModel = viewModel { HomeViewModel(app.container.sessionRepository) }
+    val viewModel: HomeViewModel = viewModel { HomeViewModel(app.container.sessionRepository, app.container.paymentSummaryRepository) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // 通知の許可（docs/05 2.5）。全画面の超過画面は通知の一種なので、これが無いと何も出ない。
@@ -180,6 +180,7 @@ fun HomeScreen(
             RunningHome(
                 session = session,
                 now = uiState.now,
+                payments = uiState.payments,
                 onSwitch = onStart,
                 modifier = Modifier.padding(innerPadding),
             )
@@ -197,6 +198,7 @@ fun HomeScreen(
 private fun RunningHome(
     session: Session,
     now: Long,
+    payments: PaymentPanelState,
     onSwitch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -258,6 +260,9 @@ private fun RunningHome(
         }
 
         Spacer(modifier = Modifier.weight(1f))
+
+        // 進捗バーと終了ボタンの間の余白に、今日の決済と小銭を経過時間より控えめに出す（ADR 0003）。
+        PaymentPanel(state = payments, now = now, modifier = Modifier.padding(bottom = 14.dp))
 
         // 「中断（記録して停止）」は置かない。記録が止まっている瞬間を作らないのがこのアプリの前提で、
         // 「今のを終えて別のことを始める」は切り替えそのもの（docs/01_SPEC.md 4.1）。
