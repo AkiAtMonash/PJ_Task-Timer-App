@@ -55,9 +55,8 @@ camerax = "1.7.0"
 # Media3 1.11.1 は minCompileSdk=36。TextureView に描画できるので Compose の角丸でも消えない。
 media3 = "1.11.1"
 
-# JBox2D: ホームの背景に小銭の硬貨とお札を降らせて積もらせる 2D 物理（Box2D の純 Java 版、依存なし、jar 約 400KB）。
-# 見本 v9・v10 の B 案（planck.js も Box2D 系）と同じ積もり方にするため（2026-12-12 Aki「一番軽いやつで」）。libGDX は重いので使わない。
-jbox2d = "2.2.1.1"
+# ホームの背景の小銭の山は Gradle の依存ではなく、app/src/main/assets/coinpile/ に同梱した
+# three.js r170 と cannon-es 0.20.0 を WebView で動かす（2026-12-12 Aki が見本 v12 の A を選択。版は同じ所の VERSIONS.txt）。
 
 junit = "4.13.2"
 
@@ -97,8 +96,6 @@ androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycl
 androidx-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
-
-jbox2d = { group = "org.jbox2d", name = "jbox2d-library", version.ref = "jbox2d" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 

@@ -1,0 +1,4 @@
+ホームの背景の小銭の山（見本 v12 の A「軽くした版」）で使うライブラリ。ネットからは読まず、この中のものだけを使う。
+- three.js r170（three@0.170.0 の build/three.module.min.js、MIT、LICENSE-three.txt）
+- cannon-es 0.20.0（dist/cannon-es.js、MIT、LICENSE-cannon-es.txt）
+- bill_1000.jpg は res/drawable-nodpi/bill_1000.jpg と同じ（日本銀行の見本画像を切り抜いたもの。個人用で、印刷しない）

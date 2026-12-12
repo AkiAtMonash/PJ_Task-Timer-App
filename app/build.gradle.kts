@@ -90,9 +90,6 @@ dependencies {
     // 2秒動画の再生。TextureView に描くので Compose の角丸の中でも映像が消えない。
     implementation(libs.androidx.media3.exoplayer)
 
-    // ホームの背景の小銭の山。硬貨が降っている数秒だけ物理を動かし、止まったら位置を保存して静止画で描く。
-    implementation(libs.jbox2d)
-
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

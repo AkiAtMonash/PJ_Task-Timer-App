@@ -41,7 +41,7 @@ class HomeViewModel(
 ) : ViewModel() {
 
     /**
-     * 背景の小銭の山。毎コマ描き直すので uiState とは分け、画面の回転をまたいで演出が続くよう ViewModel に持たせる。
+     * 背景の小銭の山の段取り。演出中の金額は毎コマ変わるので uiState とは分ける。保存した山の有無で、降らせるか描くだけかを決める。
      */
     val pile = CoinPileController(coinPileStore, viewModelScope)
 

@@ -208,7 +208,7 @@ private fun RunningHome(
     val planned = session.totalPlannedMinutes
     val remaining = planned - elapsed
     val isOver = remaining < 0
-    val pileFrame by pile.frame.collectAsStateWithLifecycle()
+    val kozeniShown by pile.shown.collectAsStateWithLifecycle()
 
     Box(modifier = modifier.fillMaxSize()) {
     // 背景：今月の小銭が硬貨とお札になって積もった山。タスクを始めた直後だけ上から降ってくる（2026-12-12 Aki）。
@@ -270,7 +270,7 @@ private fun RunningHome(
 
         // 進捗バーと終了ボタンの間の余白に、今日の決済と小銭を経過時間より控えめに出す（ADR 0003）。
         // 硬貨が降っている間は、小銭の金額が ¥0 から着地した分だけ数え上がる。
-        PaymentPanel(state = payments, now = now, modifier = Modifier.padding(bottom = 14.dp), kozeniShown = pileFrame?.shown)
+        PaymentPanel(state = payments, now = now, modifier = Modifier.padding(bottom = 14.dp), kozeniShown = kozeniShown)
 
         // 「中断（記録して停止）」は置かない。記録が止まっている瞬間を作らないのがこのアプリの前提で、
         // 「今のを終えて別のことを始める」は切り替えそのもの（docs/01_SPEC.md 4.1）。

@@ -33,24 +33,12 @@ class CoinPileRulesTest {
     }
 
     @Test
-    fun shownCountsUpToTarget() {
-        assertEquals(0, CoinPileRules.shown(14593, 0, 1710))
-        assertEquals(7296, CoinPileRules.shown(14593, 855, 1710))
-        assertEquals(14593, CoinPileRules.shown(14593, 1710, 1710))
-        assertEquals(-3563, CoinPileRules.shownByTime(-3563, 70))
-        assertEquals(-1781, CoinPileRules.shownByTime(-3563, 35))
-    }
-
-    @Test
     fun snapshotRoundTrips() {
-        val snap = PileSnapshot(42L, listOf(PilePiece(500, 120.5f, 30.2f, 0.125f, 0.4f), PilePiece(1000, 10f, 3f, -1f, 1f)))
-        val back = PileSnapshot.decode(snap.encode())!!
+        val json = """{"floor":0,"pieces":[[500,1.2,0.3,0,0,0,0,1]]}"""
+        val back = PileSnapshot.decode(PileSnapshot(42L, json).encode())!!
         assertEquals(42L, back.sessionId)
-        assertEquals(2, back.pieces.size)
-        assertEquals(500, back.pieces[0].d)
-        assertEquals(120.5f, back.pieces[0].x, 0.05f)
-        assertEquals(0.4f, back.pieces[0].tilt, 0.001f)
-        assertEquals(PileSnapshot(7L, emptyList()), PileSnapshot.decode("7"))
+        assertEquals(json, back.json)
         assertNull(PileSnapshot.decode("abc"))
+        assertNull(PileSnapshot.decode("x\n{}"))
     }
 }
