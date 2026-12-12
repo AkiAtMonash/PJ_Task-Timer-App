@@ -55,6 +55,9 @@ camerax = "1.7.0"
 # Media3 1.11.1 は minCompileSdk=36。TextureView に描画できるので Compose の角丸でも消えない。
 media3 = "1.11.1"
 
+# ホームの背景の小銭の山は Gradle の依存ではなく、app/src/main/assets/coinpile/ に同梱した
+# three.js r170 と cannon-es 0.20.0 を WebView で動かす（2026-12-12 Aki が見本 v12 の A を選択。版は同じ所の VERSIONS.txt）。
+
 junit = "4.13.2"
 
 [libraries]

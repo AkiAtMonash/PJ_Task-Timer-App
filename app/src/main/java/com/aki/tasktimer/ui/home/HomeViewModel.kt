@@ -3,6 +3,9 @@ package com.aki.tasktimer.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aki.tasktimer.data.model.Session
+import com.aki.tasktimer.data.payments.CachedPaymentSummary
+import com.aki.tasktimer.data.payments.CoinPileStore
+import com.aki.tasktimer.data.payments.PaymentSummaryRepository
 import com.aki.tasktimer.data.repository.SessionRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,11 +25,38 @@ data class HomeUiState(
     val runningSession: Session?,
     val lastFinishedSession: Session?,
     val now: Long,
+    val payments: PaymentPanelState = PaymentPanelState(null, stale = false),
 )
+
+/**
+ * 決済の欄の状態。data が null なら一度も取れていない（「—」を出す）。
+ * stale は最後の取得に失敗したことを表し、そのときは控えの値を薄く「〇時点」付きで出す（ADR 0003）。
+ */
+data class PaymentPanelState(val data: CachedPaymentSummary?, val stale: Boolean)
 
 class HomeViewModel(
     private val sessionRepository: SessionRepository,
+    private val paymentRepository: PaymentSummaryRepository,
+    coinPileStore: CoinPileStore,
 ) : ViewModel() {
+
+    /**
+     * 背景の小銭の山の段取り。演出中の金額は毎コマ変わるので uiState とは分ける。保存した山の有無で、降らせるか描くだけかを決める。
+     */
+    val pile = CoinPileController(coinPileStore, viewModelScope)
+
+    // 画面を開いた時と、表示中は 60 秒ごとに取りに行く（ADR 0003）。
+    // 画面が見えなくなると WhileSubscribed で止まるので、裏で通信し続けない。
+    private val payments = flow {
+        var current = paymentRepository.cached()
+        if (current != null) emit(PaymentPanelState(current, stale = false))
+        while (true) {
+            val fresh = paymentRepository.refresh()
+            if (fresh != null) current = fresh
+            emit(PaymentPanelState(current, stale = fresh == null && current != null))
+            delay(60_000)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PaymentPanelState(null, stale = false))
 
     // 1 秒ごとに現在時刻を流すだけ。while(true) の無限ループは
     // WhileSubscribed(5_000) により画面が見えなくなると止まる。
@@ -41,11 +71,13 @@ class HomeViewModel(
         sessionRepository.observeRunningSession(),
         sessionRepository.observeLastFinishedSession(),
         ticker,
-    ) { running, lastFinished, now ->
+        payments,
+    ) { running, lastFinished, now, pay ->
         HomeUiState(
             runningSession = running,
             lastFinishedSession = lastFinished,
             now = now,
+            payments = pay,
         )
     }.stateIn(
         scope = viewModelScope,
