@@ -1,6 +1,7 @@
 package com.aki.tasktimer.di
 
 import com.aki.tasktimer.data.tasks.TaskTabRepository
+import com.aki.tasktimer.data.payments.CoinPileStore
 import com.aki.tasktimer.data.payments.PaymentSummaryRepository
 import android.content.Context
 import com.aki.tasktimer.block.AppForegroundTracker
@@ -84,6 +85,9 @@ class AppContainer(context: Context) {
     val paymentSummaryRepository: PaymentSummaryRepository by lazy {
         PaymentSummaryRepository(appContext, secret = { settingsRepository.getToken() })
     }
+
+    /** ホームの背景の小銭の山（降り終わった位置）の置き場。 */
+    val coinPileStore: CoinPileStore by lazy { CoinPileStore(appContext) }
 
     /** 評価画面で撮る2秒動画の置き場。 */
     val videoStore: VideoStore by lazy { VideoStore(appContext) }

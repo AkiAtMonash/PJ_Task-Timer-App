@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aki.tasktimer.data.model.Session
 import com.aki.tasktimer.data.payments.CachedPaymentSummary
+import com.aki.tasktimer.data.payments.CoinPileStore
 import com.aki.tasktimer.data.payments.PaymentSummaryRepository
 import com.aki.tasktimer.data.repository.SessionRepository
 import kotlinx.coroutines.delay
@@ -36,7 +37,13 @@ data class PaymentPanelState(val data: CachedPaymentSummary?, val stale: Boolean
 class HomeViewModel(
     private val sessionRepository: SessionRepository,
     private val paymentRepository: PaymentSummaryRepository,
+    coinPileStore: CoinPileStore,
 ) : ViewModel() {
+
+    /**
+     * 背景の小銭の山。毎コマ描き直すので uiState とは分け、画面の回転をまたいで演出が続くよう ViewModel に持たせる。
+     */
+    val pile = CoinPileController(coinPileStore, viewModelScope)
 
     // 画面を開いた時と、表示中は 60 秒ごとに取りに行く（ADR 0003）。
     // 画面が見えなくなると WhileSubscribed で止まるので、裏で通信し続けない。

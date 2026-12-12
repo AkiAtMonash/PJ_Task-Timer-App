@@ -33,12 +33,6 @@ data class TodayPayment(val time: String, val merchant: String, val amount: Int,
 
 data class DayDelta(val day: Int, val spent: Int, val delta: Int)
 
-/**
- * 小銭の千円札の札束の並べ方。total はいちばん上のゲージの札を含む枚数。15枚を超えたら上下2段にする。
- * step は重ねのずれ（dp）。列が長くなるほど詰めて、札束の高さを一定に抑える。
- */
-data class BillStack(val total: Int, val rows: Int, val perRow: Int, val step: Float, val topFraction: Float)
-
 object PaymentSummaryRules {
 
     fun parse(json: JSONObject): PaymentSummary {
@@ -69,20 +63,6 @@ object PaymentSummaryRules {
                 DayDelta(o.optInt("day"), o.optInt("spent"), o.optInt("delta"))
             },
         )
-    }
-
-    const val PER_ROW = 15
-    private const val MAX_STEP = 2.4f
-    private const val STACK_SPAN = 22f
-
-    /** 小銭（マイナスは借りている額）を千円札の枚数と、いちばん上の札の満ち具合に分けて並べ方を決める。 */
-    fun billStack(amount: Int): BillStack {
-        val abs = kotlin.math.abs(amount)
-        val total = abs / 1000 + 1
-        val rows = if (total > PER_ROW) 2 else 1
-        val per = (total + rows - 1) / rows
-        val step = if (per > 1) minOf(MAX_STEP, STACK_SPAN / (per - 1)) else 0f
-        return BillStack(total, rows, per, step, (abs % 1000) / 1000f)
     }
 
     /**

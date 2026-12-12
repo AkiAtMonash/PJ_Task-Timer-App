@@ -82,7 +82,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as TaskTimerApp
-    val viewModel: HomeViewModel = viewModel { HomeViewModel(app.container.sessionRepository, app.container.paymentSummaryRepository) }
+    val viewModel: HomeViewModel = viewModel { HomeViewModel(app.container.sessionRepository, app.container.paymentSummaryRepository, app.container.coinPileStore) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // 通知の許可（docs/05 2.5）。全画面の超過画面は通知の一種なので、これが無いと何も出ない。
@@ -181,6 +181,7 @@ fun HomeScreen(
                 session = session,
                 now = uiState.now,
                 payments = uiState.payments,
+                pile = viewModel.pile,
                 onSwitch = onStart,
                 modifier = Modifier.padding(innerPadding),
             )
@@ -199,6 +200,7 @@ private fun RunningHome(
     session: Session,
     now: Long,
     payments: PaymentPanelState,
+    pile: CoinPileController,
     onSwitch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -206,9 +208,14 @@ private fun RunningHome(
     val planned = session.totalPlannedMinutes
     val remaining = planned - elapsed
     val isOver = remaining < 0
+    val pileFrame by pile.frame.collectAsStateWithLifecycle()
+
+    Box(modifier = modifier.fillMaxSize()) {
+    // 背景：今月の小銭が硬貨とお札になって積もった山。タスクを始めた直後だけ上から降ってくる（2026-12-12 Aki）。
+    CoinPileBackground(controller = pile, sessionId = session.id, summary = payments.data?.summary)
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 24.dp),
     ) {
@@ -262,12 +269,14 @@ private fun RunningHome(
         Spacer(modifier = Modifier.weight(1f))
 
         // 進捗バーと終了ボタンの間の余白に、今日の決済と小銭を経過時間より控えめに出す（ADR 0003）。
-        PaymentPanel(state = payments, now = now, modifier = Modifier.padding(bottom = 14.dp))
+        // 硬貨が降っている間は、小銭の金額が ¥0 から着地した分だけ数え上がる。
+        PaymentPanel(state = payments, now = now, modifier = Modifier.padding(bottom = 14.dp), kozeniShown = pileFrame?.shown)
 
         // 「中断（記録して停止）」は置かない。記録が止まっている瞬間を作らないのがこのアプリの前提で、
         // 「今のを終えて別のことを始める」は切り替えそのもの（docs/01_SPEC.md 4.1）。
         // ボタンの言葉は「終了する」（2026-09-10 Aki の希望）。押しても評価 → 次のタスクへ進むだけで、記録は止まらない。
         PrimaryButton(text = "タスクを終了する", onClick = onSwitch)
+    }
     }
 }
 

@@ -105,11 +105,11 @@ internal fun yen(n: Int): String = (if (n < 0) "−" else "") + "¥" + String.fo
 
 /**
  * ホームの進行中の画面に置く、今日の決済と小銭の欄（TaskTimer ADR 0003、決済確認 ADR 0018）。
- * 左に1日の枠を1周とするリング、右に小銭とお札のゲージ。押すと明細のシートが開く。
+ * 左に1日の枠を1周とするリング、右に小銭の金額。押すと明細のシートが開く。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modifier) {
+fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modifier, kozeniShown: Int? = null) {
     val cached = state.data
     if (cached == null) {
         // 一度も取れていない（合言葉が未設定、通信が無い）。空の枠で場所を取らず、ひと言だけ出す。
@@ -138,6 +138,8 @@ fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modif
             .offset { IntOffset(shake.value.dp.roundToPx(), 0) }
             .alpha(if (state.stale) 0.45f else 1f)
             .clip(RoundedCornerShape(16.dp))
+            // 背景の小銭の山の上でも小さな文字が読めるよう、欄の後ろを少し暗くする（見本 v9）。
+            .background(Color(0xB8131313))
             .clickable { sheetOpen = true },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -154,7 +156,7 @@ fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modif
                 Legend(s)
             }
             Spacer(Modifier.width(10.dp))
-            Kozeni(s, modifier = Modifier.padding(top = 10.dp))
+            Kozeni(s, shown = kozeniShown, modifier = Modifier.padding(top = 10.dp))
         }
         LastPayment(s, staleAt = if (state.stale) cached.fetchedAt else null)
     }
@@ -272,85 +274,23 @@ private fun Legend(s: PaymentSummary) {
 }
 
 /**
- * 右側の小銭。見出し・金額・千円札の札束だけを出す（2026-12-11 Aki の選択、見本 v5）。
- * 小銭はすべて千円札にして重ね、いちばん上の千円札がゲージになる（かげった札が左から色づく）。
- * 15枚を超えたら上下2段にし、枚数が増えるほど重ねのずれを詰めて、欄の高さを伸ばしすぎない。
+ * 右側の小銭。見出しと金額だけを出す（2026-12-12 Aki：札束はやめ、小銭は背景に降って積もる山で見せる）。
+ * shown はタスク開始の演出中に数え上がっていく額。null なら本当の小銭を出す。
+ * マイナスの見せ方は保留中なので、金額を橙で出すだけにする。
  */
 @Composable
-private fun Kozeni(s: PaymentSummary, modifier: Modifier = Modifier) {
-    val v = s.kozeni
-    val neg = v < 0
-    val bill = ImageBitmap.imageResource(R.drawable.bill_1000)
-    val stack = PaymentSummaryRules.billStack(v)
+private fun Kozeni(s: PaymentSummary, shown: Int?, modifier: Modifier = Modifier) {
+    val v = shown ?: s.kozeni
     Column(modifier = modifier) {
         Text("小銭", color = Bright, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Text(
             yen(v),
-            color = if (neg) Warn else OnInk,
+            color = if (v < 0) Warn else OnInk,
             fontSize = 24.sp,
             fontFamily = Mono,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 8.dp),
         )
-        // 札は欄の幅いっぱい近くまで大きくする（2026-12-11 Aki「小さ過ぎ。もっとデカく」）。
-        // 横に2列並べる幅は無いので、15枚を超えたら上下2段にする。
-        val billW = 150.dp
-        val billH = 71.dp
-        val rowGap = 6.dp
-        val step = stack.step.dp
-        val rowH = billH + step * (stack.perRow - 1)
-        Canvas(
-            Modifier.size(
-                width = billW + step * (stack.perRow - 1),
-                height = rowH * stack.rows + rowGap * (stack.rows - 1),
-            ),
-        ) {
-            val bw = billW.toPx()
-            val bh = billH.toPx()
-            val st = step.toPx()
-            val rh = rowH.toPx() + rowGap.toPx()
-            for (i in 0 until stack.total) {
-                val r = i / stack.perRow
-                val j = i % stack.perRow
-                val top = i == stack.total - 1
-                val frac = if (top) stack.topFraction else 1f
-                translate(left = j * st, top = r * rh + (stack.perRow - 1 - j) * st) {
-                    clipRect(right = bw, bottom = bh) {
-                        if (neg) drawHatchBill(frac, Size(bw, bh)) else drawBill(bill, frac, Size(bw, bh))
-                    }
-                }
-            }
-        }
     }
-}
-
-/** お札の絵。まだ貯まっていない分は白黒でかげらせ、貯まった分（左から frac）だけ落ち着いた色で出す。 */
-private fun DrawScope.drawBill(img: ImageBitmap, frac: Float, size: Size) {
-    val dst = IntSize(size.width.toInt(), size.height.toInt())
-    // 下の札が透けないよう、まず地を塗る
-    drawRect(Color(0xFF1E1E1E), size = size)
-    drawImage(img, dstSize = dst, alpha = if (frac >= 1f) 0f else 0.28f, colorFilter = Gray)
-    if (frac > 0f) clipRect(right = size.width * frac, bottom = size.height) { drawImage(img, dstSize = dst, colorFilter = Calm) }
-    drawRoundRect(Color(0xFF3A3A3A), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()), style = Stroke(1.dp.toPx()))
-}
-
-/** 借りている分。オレンジの斜線の札にする。 */
-private fun DrawScope.drawHatchBill(frac: Float, size: Size) {
-    drawRect(Color(0xFF1A1A1A), size = size)
-    clipRect(right = size.width * frac, bottom = size.height) {
-        drawRect(Warn.copy(alpha = 0.12f), size = size)
-        rotate(45f) {
-            var x = -size.height * 2
-            while (x < size.width * 2) {
-                drawLine(Warn, Offset(x, -size.width), Offset(x, size.width * 2), strokeWidth = 2.dp.toPx())
-                x += 6.dp.toPx()
-            }
-        }
-    }
-    drawRoundRect(
-        Warn, size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
-        style = Stroke(1.dp.toPx(), pathEffect = if (frac >= 1f) null else androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 4f))),
-    )
 }
 
 @Composable
