@@ -153,6 +153,8 @@ fun SwitchScreen(
                 override suspend fun setRunningTask(task: RunningTask?) = repo.setRunningTask(task)
                 override suspend fun markDone(task: RunningTask) = repo.markDone(task)
                 override suspend fun flushDone() = repo.flushDone()
+                override suspend fun pjOrders() = repo.pjOrders()
+                override suspend fun setPjOrder(pj: String, ids: List<String>) = repo.setPjOrder(pj, ids)
             },
         )
     }
@@ -456,6 +458,7 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             task = task,
             color = Color(task.color(state.taskStyles)),
             onOpen = { keyboard?.hide(); viewModel.openPeek() },
+            onComplete = viewModel::completePeek,
             onDismiss = viewModel::closePeek,
         )
     }
@@ -824,13 +827,18 @@ private fun CandidateTabs(selected: CandidateTab, onSelect: (CandidateTab) -> Un
     }
 }
 
-/** タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。 */
+/**
+ * タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。
+ * PJ の見出しを押すと、その PJ を並べ替える（札を全部出し、右端の ▲▼ で動かす）。もう一度押すと戻る。
+ */
 @Composable
 private fun TaskTabView(
     state: SwitchUiState,
     onSelect: (TaskItem) -> Unit,
     onExpand: (String) -> Unit,
     onPeek: (TaskItem) -> Unit,
+    onToggleReorder: (String) -> Unit,
+    onMove: (String, String, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val styles = state.taskStyles
@@ -846,8 +854,14 @@ private fun TaskTabView(
             )
         }
         state.taskSections.forEach { section ->
+            val reordering = !section.isCalendar && state.reorderingPj == section.title
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .then(if (section.isCalendar) Modifier else Modifier.clickable { onToggleReorder(section.title) })
+                        .padding(start = 2.dp, bottom = 5.dp, end = 12.dp),
+                ) {
                     if (!section.isCalendar) {
                         Box(
                             modifier = Modifier
@@ -857,19 +871,31 @@ private fun TaskTabView(
                         )
                         Spacer(modifier = Modifier.width(7.dp))
                     }
-                    Text(text = section.title, color = OnInkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = section.title,
+                        color = if (reordering) Accent else OnInkMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
-                val expanded = section.isCalendar || section.title in state.expandedPjs ||
+                val expanded = reordering || section.isCalendar || section.title in state.expandedPjs ||
                     section.items.size <= TASKS_SHOWN_PER_PJ
                 val shown = if (expanded) section.items else section.items.take(TASKS_SHOWN_PER_PJ)
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    shown.forEach { item ->
+                    shown.forEachIndexed { index, item ->
                         TaskRow(
                             item = item,
                             color = Color(item.color(styles)),
                             selected = state.draft.task?.id == item.id,
                             onClick = { onSelect(item) },
                             onLongClick = { onPeek(item) },
+                            move = if (reordering) {
+                                { delta: Int -> onMove(section.title, item.id, delta) }
+                            } else {
+                                null
+                            },
+                            canUp = index > 0,
+                            canDown = index < shown.lastIndex,
                         )
                     }
                     if (!expanded) {
@@ -896,8 +922,18 @@ private fun TaskTabView(
     }
 }
 
+/** タスクの札。[move] があるとき（並べ替え中）は右端に ▲▼ を出し、押しても長押ししても何もしない。 */
 @Composable
-private fun TaskRow(item: TaskItem, color: Color, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun TaskRow(
+    item: TaskItem,
+    color: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    move: ((Int) -> Unit)? = null,
+    canUp: Boolean = false,
+    canDown: Boolean = false,
+) {
     val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -908,14 +944,20 @@ private fun TaskRow(item: TaskItem, color: Color, selected: Boolean, onClick: ()
             .clip(shape)
             .background(color)
             .then(if (selected) Modifier.border(3.dp, OnInk, shape) else Modifier)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
+            .then(
+                if (move != null) {
+                    Modifier
+                } else {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongClick()
+                        },
+                    )
                 },
             )
-            .padding(horizontal = 14.dp),
+            .padding(start = 14.dp, end = if (move != null) 4.dp else 14.dp),
     ) {
         Text(
             text = item.name,
@@ -930,6 +972,31 @@ private fun TaskRow(item: TaskItem, color: Color, selected: Boolean, onClick: ()
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = it.dueLabel(), color = Ink.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
         }
+        if (move != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            MoveArrow("▲", enabled = canUp) { move(-1) }
+            Spacer(modifier = Modifier.width(4.dp))
+            MoveArrow("▼", enabled = canDown) { move(1) }
+        }
+    }
+}
+
+@Composable
+private fun MoveArrow(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(width = 40.dp, height = 28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Ink.copy(alpha = 0.18f))
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Text(
+            text = symbol,
+            color = Ink.copy(alpha = if (enabled) 0.9f else 0.25f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
     }
 }
 
@@ -1022,6 +1089,8 @@ private fun CandidatePager(
                 onSelect = { task -> keyboard?.hide(); viewModel.selectTask(task) },
                 onExpand = viewModel::expandPj,
                 onPeek = viewModel::peek,
+                onToggleReorder = viewModel::toggleReorder,
+                onMove = viewModel::moveTask,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -1032,9 +1101,16 @@ private fun CandidatePager(
 
 /**
  * タスクの札を長押ししたときの中身の表示。中身をもう一度押すと始める画面へ、外側を押すと閉じる。
+ * 右下の「完了」で、始めずにそのタスクを完了にする。
  */
 @Composable
-private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun TaskPeekDialog(
+    task: TaskItem,
+    color: Color,
+    onOpen: () -> Unit,
+    onComplete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1088,15 +1164,29 @@ private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onD
                         .verticalScroll(rememberScrollState())
                         .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 )
-                if (foot.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+                ) {
                     Text(
                         text = foot,
                         color = OnInkMuted,
                         fontSize = 10.5.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                        modifier = Modifier.weight(1f),
                     )
-                } else {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Accent)
+                            .clickable(onClick = onComplete)
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                    ) {
+                        Text(text = "完了", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             }
         }

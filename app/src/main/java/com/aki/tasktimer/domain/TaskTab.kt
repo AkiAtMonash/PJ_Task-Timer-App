@@ -56,6 +56,7 @@ val DEFAULT_PJ_STYLE = PjStyle(Tag.FOR_MYSELF, 0xFFC9C9C9)
  * @param calendar 締切つきのタスク
  * @param done 完了にしたタスクの ID。ここにあるものは出さない
  * @param lastUsedAt タスク名 → 最後に使った時刻。PJ の中は長く手をつけていない順（使ったことが無いものが先）
+ * @param pjOrders PJ → 並べ替えた札の ID の順（端末の中だけで覚える）。ここにある札はこの順で先に、無い札（新しく増えたもの）はそのあとに今までの順で並ぶ
  */
 fun buildTaskSections(
     files: List<TaskItem>,
@@ -63,6 +64,7 @@ fun buildTaskSections(
     styles: Map<String, PjStyle>,
     done: Set<String>,
     lastUsedAt: Map<String, Long>,
+    pjOrders: Map<String, List<String>> = emptyMap(),
 ): List<TaskSection> {
     fun style(pj: String) = styles[pj] ?: DEFAULT_PJ_STYLE
     val sections = mutableListOf<TaskSection>()
@@ -80,10 +82,26 @@ fun buildTaskSections(
             .withIndex()
             .sortedWith(compareBy({ lastUsedAt[it.value.name] ?: Long.MIN_VALUE }, { it.index }))
             .map { it.value }
+            .let { applyPjOrder(it, pjOrders[pj]) }
         val s = style(pj)
         sections += TaskSection(pj, s.color, s.tag, items)
     }
     return sections
+}
+
+/** 並べ替えた順を当てる。順に載っている札が先（その順）、載っていない札は後ろに元の順のまま。 */
+fun applyPjOrder(items: List<TaskItem>, order: List<String>?): List<TaskItem> {
+    if (order.isNullOrEmpty()) return items
+    val rank = order.withIndex().associate { it.value to it.index }
+    val (known, rest) = items.partition { it.id in rank }
+    return known.sortedBy { rank.getValue(it.id) } + rest
+}
+
+/** [index] の札を [delta] だけ動かした ID の並び。端を越えるときは null。 */
+fun moveInOrder(ids: List<String>, index: Int, delta: Int): List<String>? {
+    val to = index + delta
+    if (index !in ids.indices || to !in ids.indices) return null
+    return ids.toMutableList().apply { add(to, removeAt(index)) }
 }
 
 /** 札の色。カレンダーの札は題名の [ ] の PJ の色。 */

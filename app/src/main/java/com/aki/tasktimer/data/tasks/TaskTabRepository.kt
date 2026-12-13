@@ -102,6 +102,26 @@ class TaskTabRepository(
         }
     }
 
+    /** PJ ごとに並べ替えた札の順（端末の中だけで覚える）。PJ 名 → 札の ID の並び。 */
+    suspend fun pjOrders(): Map<String, List<String>> =
+        store.data.first()[KEY_ORDERS]?.let { raw ->
+            runCatching {
+                val o = JSONObject(raw)
+                o.keys().asSequence().associateWith { pj ->
+                    val a = o.optJSONArray(pj) ?: JSONArray()
+                    (0 until a.length()).map { a.getString(it) }
+                }
+            }.getOrNull()
+        } ?: emptyMap()
+
+    suspend fun setPjOrder(pj: String, ids: List<String>) {
+        store.edit {
+            val o = it[KEY_ORDERS]?.let { raw -> runCatching { JSONObject(raw) }.getOrNull() } ?: JSONObject()
+            o.put(pj, JSONArray(ids))
+            it[KEY_ORDERS] = o.toString()
+        }
+    }
+
     /** いま計測中のタスクがタスクタブから始めたものなら、それ。評価画面の「このタスクは完了」に使う。 */
     suspend fun runningTask(): RunningTask? =
         store.data.first()[KEY_RUNNING]?.let { runCatching { RunningTask.fromJson(JSONObject(it)) }.getOrNull() }
@@ -115,6 +135,7 @@ class TaskTabRepository(
         private val KEY_DONE = stringSetPreferencesKey("done_ids")
         private val KEY_PENDING = stringSetPreferencesKey("pending_done")
         private val KEY_RUNNING = stringPreferencesKey("running_task")
+        private val KEY_ORDERS = stringPreferencesKey("pj_orders")
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
         fun parse(json: JSONObject): TaskList {

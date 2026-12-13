@@ -60,4 +60,28 @@ class TaskTabTest {
         assertNull(parseCalendarTask("1", "✅[卒論] 何か", "", LocalDate.of(2026, 12, 1)))
         assertNull(parseCalendarTask("2", "週次見直し", "", LocalDate.of(2026, 12, 1)))
     }
+
+    @Test
+    fun savedOrderFirstThenNewTasksInUsualOrder() {
+        val files = listOf(file("a", "PJ_x"), file("b", "PJ_x"), file("c", "PJ_x"), file("d", "PJ_x"))
+        val orders = mapOf("PJ_x" to listOf("c", "gone", "a"))
+        val sections = buildTaskSections(files, emptyList(), emptyMap(), emptySet(), emptyMap(), orders)
+        assertEquals(listOf("c", "a", "b", "d"), sections.single().items.map { it.id })
+    }
+
+    @Test
+    fun savedOrderOnlyAppliesToItsPj() {
+        val files = listOf(file("a", "PJ_x"), file("b", "PJ_x"), file("c", "PJ_y"), file("d", "PJ_y"))
+        val orders = mapOf("PJ_x" to listOf("b", "a"))
+        val sections = buildTaskSections(files, emptyList(), emptyMap(), emptySet(), emptyMap(), orders)
+        assertEquals(listOf(listOf("b", "a"), listOf("c", "d")), sections.map { s -> s.items.map { it.id } })
+    }
+
+    @Test
+    fun moveInOrderSwapsAndStopsAtEnds() {
+        assertEquals(listOf("b", "a", "c"), moveInOrder(listOf("a", "b", "c"), 1, -1))
+        assertEquals(listOf("a", "c", "b"), moveInOrder(listOf("a", "b", "c"), 1, 1))
+        assertNull(moveInOrder(listOf("a", "b", "c"), 0, -1))
+        assertNull(moveInOrder(listOf("a", "b", "c"), 2, 1))
+    }
 }
