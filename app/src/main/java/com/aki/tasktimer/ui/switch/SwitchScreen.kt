@@ -1,5 +1,13 @@
 package com.aki.tasktimer.ui.switch
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import android.content.res.Configuration
 import android.widget.Toast
 import android.Manifest
@@ -45,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -855,16 +864,11 @@ private fun TaskTabView(
             )
         }
         if (state.reorderingPjs) {
-            val pjs = state.taskSections.filterNot { it.isCalendar }
-            pjs.forEachIndexed { index, section ->
-                PjOrderRow(
-                    section = section,
-                    onToggle = onToggleReorder,
-                    canUp = index > 0,
-                    canDown = index < pjs.lastIndex,
-                    onMove = { delta -> onMovePj(section.title, delta) },
-                )
-            }
+            PjOrderList(
+                sections = state.taskSections.filterNot { it.isCalendar },
+                onDone = onToggleReorder,
+                onMove = onMovePj,
+            )
             return@Column
         }
         state.taskSections.forEach { section ->
@@ -923,47 +927,103 @@ private fun TaskTabView(
     }
 }
 
-/** PJ の並べ替え中の 1 行。PJ の色の札に名前と件数、右端に ▲▼。名前の所を押すと並べ替えを終える。 */
+/**
+ * PJ の並べ替え。PJ の行を指でつかんで上下に動かし、離した所に入れる。ほかの行はよけて隙間を空ける。
+ * 行を押す（動かさずに離す）と並べ替えを終える。
+ */
 @Composable
-private fun PjOrderRow(
-    section: TaskSection,
-    onToggle: () -> Unit,
-    canUp: Boolean,
-    canDown: Boolean,
-    onMove: (Int) -> Unit,
+private fun PjOrderList(
+    sections: List<TaskSection>,
+    onDone: () -> Unit,
+    onMove: (String, Int) -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(section.color))
-            .padding(end = 6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clickable(onClick = onToggle)
-                .padding(horizontal = 14.dp),
-        ) {
-            Text(
-                text = section.title,
-                color = Ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+    val haptic = LocalHapticFeedback.current
+    val rowHeight = 44.dp
+    val gap = 9.dp
+    val slotPx = with(LocalDensity.current) { (rowHeight + gap).toPx() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+    // 指を離したときは、つかんだ後に並びが変わっていても最新の並びで計算する。
+    val latestSections by rememberUpdatedState(sections)
+    val latestOnMove by rememberUpdatedState(onMove)
+    val from = sections.indexOfFirst { it.title == dragging }
+    val to = if (from < 0) -1 else (from + Math.round(offset / slotPx)).coerceIn(0, sections.lastIndex)
+
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        sections.forEachIndexed { index, section ->
+            val isDragged = index == from
+            // つかんだ行は指に付いてくる。間の行は 1 行ぶんずれて、落とす先を空ける。
+            val shift = when {
+                isDragged -> offset
+                from < 0 -> 0f
+                from < to && index in (from + 1)..to -> -slotPx
+                from > to && index in to until from -> slotPx
+                else -> 0f
+            }
+            val animated by animateFloatAsState(
+                targetValue = shift,
+                animationSpec = if (isDragged) snap() else tween(150),
+                label = "pjShift",
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "${section.items.size}", color = Ink.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .zIndex(if (isDragged) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = animated
+                        if (isDragged) {
+                            scaleX = 1.03f
+                            scaleY = 1.03f
+                            shadowElevation = 12f
+                        }
+                    }
+                    .fillMaxWidth()
+                    .height(rowHeight)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(section.color))
+                    .pointerInput(section.title) {
+                        detectDragGestures(
+                            onDragStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                dragging = section.title
+                                offset = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                offset += amount.y
+                            },
+                            onDragEnd = {
+                                val list = latestSections
+                                val f = list.indexOfFirst { it.title == dragging }
+                                val t = (f + Math.round(offset / slotPx)).coerceIn(0, list.lastIndex)
+                                if (f >= 0 && t != f) latestOnMove(section.title, t - f)
+                                dragging = null
+                                offset = 0f
+                            },
+                            onDragCancel = {
+                                dragging = null
+                                offset = 0f
+                            },
+                        )
+                    }
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 14.dp),
+            ) {
+                Text(
+                    text = section.title,
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = "${section.items.size}", color = Ink.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(modifier = Modifier.weight(1f))
+                Text(text = "≡", color = Ink.copy(alpha = 0.55f), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            }
         }
-        MoveArrow("▲", enabled = canUp) { onMove(-1) }
-        Spacer(modifier = Modifier.width(4.dp))
-        MoveArrow("▼", enabled = canDown) { onMove(1) }
     }
 }
 
@@ -1001,25 +1061,6 @@ private fun TaskRow(item: TaskItem, color: Color, selected: Boolean, onClick: ()
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = it.dueLabel(), color = Ink.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
         }
-    }
-}
-
-@Composable
-private fun MoveArrow(symbol: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(width = 40.dp, height = 28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Ink.copy(alpha = 0.18f))
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-    ) {
-        Text(
-            text = symbol,
-            color = Ink.copy(alpha = if (enabled) 0.9f else 0.25f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold,
-        )
     }
 }
 
