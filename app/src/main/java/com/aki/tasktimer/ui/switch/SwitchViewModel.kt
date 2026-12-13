@@ -70,8 +70,8 @@ data class SwitchUiState(
     val completeTask: Boolean = false,
     /** タスクの札を長押しして中身を見ているタスク */
     val peekTask: TaskItem? = null,
-    /** 見出しを押して並べ替えている PJ。その PJ の札は全部出し、▲▼ を付ける */
-    val reorderingPj: String? = null,
+    /** PJ の見出しを押して、PJ の順を並べ替えているところか。札は隠し、見出しに ▲▼ を付ける */
+    val reorderingPjs: Boolean = false,
     val rating: Rating = Rating.NORMAL,
     val ratingNote: String = "",
     val draft: TaskDraft = TaskDraft(),
@@ -113,7 +113,7 @@ class SwitchViewModel(
     private var taskList = TaskList(emptyList(), emptyMap())
     private var calendarTasks: List<TaskItem> = emptyList()
     private var doneIds: Set<String> = emptySet()
-    private var pjOrders: Map<String, List<String>> = emptyMap()
+    private var pjOrder: List<String> = emptyList()
     private var presetsLastUsed: Map<String, Long> = emptyMap()
     private var allPresets: List<TaskPreset> = emptyList()
 
@@ -153,7 +153,7 @@ class SwitchViewModel(
             val running = runCatching { source.runningTask() }.getOrNull()
             _uiState.update { it.copy(runningTask = running) }
             doneIds = runCatching { source.doneIds() }.getOrDefault(emptySet())
-            pjOrders = runCatching { source.pjOrders() }.getOrDefault(emptyMap())
+            pjOrder = runCatching { source.pjOrder() }.getOrDefault(emptyList())
             taskList = runCatching { source.cached() }.getOrDefault(taskList)
             calendarTasks = runCatching { source.calendarTasks() }.getOrDefault(emptyList())
             rebuildTaskSections()
@@ -166,7 +166,7 @@ class SwitchViewModel(
     }
 
     private fun rebuildTaskSections() {
-        val sections = buildTaskSections(taskList.items, calendarTasks, taskList.styles, doneIds, presetsLastUsed, pjOrders)
+        val sections = buildTaskSections(taskList.items, calendarTasks, taskList.styles, doneIds, presetsLastUsed, pjOrder)
         _uiState.update { it.copy(taskSections = sections, taskStyles = taskList.styles) }
     }
 
@@ -203,19 +203,17 @@ class SwitchViewModel(
         viewModelScope.launch { runCatching { source.markDone(RunningTask(task.id, task.kind, task.name)) } }
     }
 
-    /** PJ の見出しを押したとき。並べ替えを始める／やめる。 */
-    fun toggleReorder(pj: String) =
-        _uiState.update { it.copy(reorderingPj = if (it.reorderingPj == pj) null else pj) }
+    /** PJ の見出しを押したとき。PJ の並べ替えを始める／やめる。 */
+    fun toggleReorder() = _uiState.update { it.copy(reorderingPjs = !it.reorderingPjs) }
 
-    /** 並べ替え中の札を 1 つ上（-1）か下（+1）へ。順は端末に覚えさせる。 */
-    fun moveTask(pj: String, taskId: String, delta: Int) {
-        val ids = _uiState.value.taskSections.firstOrNull { !it.isCalendar && it.title == pj }
-            ?.items?.map { it.id } ?: return
-        val moved = moveInOrder(ids, ids.indexOf(taskId), delta) ?: return
-        pjOrders = pjOrders + (pj to moved)
+    /** PJ を 1 つ上（-1）か下（+1）へ。カレンダーの欄は一番上のまま動かさない。順は端末に覚えさせる。 */
+    fun movePj(pj: String, delta: Int) {
+        val pjs = _uiState.value.taskSections.filterNot { it.isCalendar }.map { it.title }
+        val moved = moveInOrder(pjs, pjs.indexOf(pj), delta) ?: return
+        pjOrder = moved
         rebuildTaskSections()
         val source = taskTab ?: return
-        viewModelScope.launch { runCatching { source.setPjOrder(pj, moved) } }
+        viewModelScope.launch { runCatching { source.setPjOrder(moved) } }
     }
 
     fun setCompleteTask(complete: Boolean) = _uiState.update { it.copy(completeTask = complete) }
@@ -444,6 +442,6 @@ interface TaskTabSource {
     suspend fun setRunningTask(task: RunningTask?)
     suspend fun markDone(task: RunningTask)
     suspend fun flushDone()
-    suspend fun pjOrders(): Map<String, List<String>> = emptyMap()
-    suspend fun setPjOrder(pj: String, ids: List<String>) {}
+    suspend fun pjOrder(): List<String> = emptyList()
+    suspend fun setPjOrder(pjs: List<String>) {}
 }

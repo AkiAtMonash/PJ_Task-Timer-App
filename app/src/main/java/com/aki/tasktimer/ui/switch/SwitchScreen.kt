@@ -69,6 +69,7 @@ import com.aki.tasktimer.data.calendar.loadDaySchedule
 import com.aki.tasktimer.data.calendar.loadCalendarTasks
 import com.aki.tasktimer.data.tasks.RunningTask
 import com.aki.tasktimer.domain.TaskItem
+import com.aki.tasktimer.domain.TaskSection
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
@@ -153,8 +154,8 @@ fun SwitchScreen(
                 override suspend fun setRunningTask(task: RunningTask?) = repo.setRunningTask(task)
                 override suspend fun markDone(task: RunningTask) = repo.markDone(task)
                 override suspend fun flushDone() = repo.flushDone()
-                override suspend fun pjOrders() = repo.pjOrders()
-                override suspend fun setPjOrder(pj: String, ids: List<String>) = repo.setPjOrder(pj, ids)
+                override suspend fun pjOrder() = repo.pjOrder()
+                override suspend fun setPjOrder(pjs: List<String>) = repo.setPjOrder(pjs)
             },
         )
     }
@@ -829,7 +830,7 @@ private fun CandidateTabs(selected: CandidateTab, onSelect: (CandidateTab) -> Un
 
 /**
  * タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。
- * PJ の見出しを押すと、その PJ を並べ替える（札を全部出し、右端の ▲▼ で動かす）。もう一度押すと戻る。
+ * PJ の見出しを押すと PJ の並べ替えになる（札を隠して見出しだけを並べ、右端の ▲▼ で動かす）。もう一度押すと戻る。
  */
 @Composable
 private fun TaskTabView(
@@ -837,8 +838,8 @@ private fun TaskTabView(
     onSelect: (TaskItem) -> Unit,
     onExpand: (String) -> Unit,
     onPeek: (TaskItem) -> Unit,
-    onToggleReorder: (String) -> Unit,
-    onMove: (String, String, Int) -> Unit,
+    onToggleReorder: () -> Unit,
+    onMovePj: (String, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val styles = state.taskStyles
@@ -853,13 +854,25 @@ private fun TaskTabView(
                 fontSize = 12.sp,
             )
         }
+        if (state.reorderingPjs) {
+            val pjs = state.taskSections.filterNot { it.isCalendar }
+            pjs.forEachIndexed { index, section ->
+                PjOrderRow(
+                    section = section,
+                    onToggle = onToggleReorder,
+                    canUp = index > 0,
+                    canDown = index < pjs.lastIndex,
+                    onMove = { delta -> onMovePj(section.title, delta) },
+                )
+            }
+            return@Column
+        }
         state.taskSections.forEach { section ->
-            val reordering = !section.isCalendar && state.reorderingPj == section.title
             Column {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .then(if (section.isCalendar) Modifier else Modifier.clickable { onToggleReorder(section.title) })
+                        .then(if (section.isCalendar) Modifier else Modifier.clickable(onClick = onToggleReorder))
                         .padding(start = 2.dp, bottom = 5.dp, end = 12.dp),
                 ) {
                     if (!section.isCalendar) {
@@ -871,31 +884,19 @@ private fun TaskTabView(
                         )
                         Spacer(modifier = Modifier.width(7.dp))
                     }
-                    Text(
-                        text = section.title,
-                        color = if (reordering) Accent else OnInkMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Text(text = section.title, color = OnInkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
-                val expanded = reordering || section.isCalendar || section.title in state.expandedPjs ||
+                val expanded = section.isCalendar || section.title in state.expandedPjs ||
                     section.items.size <= TASKS_SHOWN_PER_PJ
                 val shown = if (expanded) section.items else section.items.take(TASKS_SHOWN_PER_PJ)
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    shown.forEachIndexed { index, item ->
+                    shown.forEach { item ->
                         TaskRow(
                             item = item,
                             color = Color(item.color(styles)),
                             selected = state.draft.task?.id == item.id,
                             onClick = { onSelect(item) },
                             onLongClick = { onPeek(item) },
-                            move = if (reordering) {
-                                { delta: Int -> onMove(section.title, item.id, delta) }
-                            } else {
-                                null
-                            },
-                            canUp = index > 0,
-                            canDown = index < shown.lastIndex,
                         )
                     }
                     if (!expanded) {
@@ -922,18 +923,52 @@ private fun TaskTabView(
     }
 }
 
-/** タスクの札。[move] があるとき（並べ替え中）は右端に ▲▼ を出し、押しても長押ししても何もしない。 */
+/** PJ の並べ替え中の 1 行。PJ の色の札に名前と件数、右端に ▲▼。名前の所を押すと並べ替えを終える。 */
 @Composable
-private fun TaskRow(
-    item: TaskItem,
-    color: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    move: ((Int) -> Unit)? = null,
-    canUp: Boolean = false,
-    canDown: Boolean = false,
+private fun PjOrderRow(
+    section: TaskSection,
+    onToggle: () -> Unit,
+    canUp: Boolean,
+    canDown: Boolean,
+    onMove: (Int) -> Unit,
 ) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(section.color))
+            .padding(end = 6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp),
+        ) {
+            Text(
+                text = section.title,
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = "${section.items.size}", color = Ink.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        MoveArrow("▲", enabled = canUp) { onMove(-1) }
+        Spacer(modifier = Modifier.width(4.dp))
+        MoveArrow("▼", enabled = canDown) { onMove(1) }
+    }
+}
+
+@Composable
+private fun TaskRow(item: TaskItem, color: Color, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -944,20 +979,14 @@ private fun TaskRow(
             .clip(shape)
             .background(color)
             .then(if (selected) Modifier.border(3.dp, OnInk, shape) else Modifier)
-            .then(
-                if (move != null) {
-                    Modifier
-                } else {
-                    Modifier.combinedClickable(
-                        onClick = onClick,
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLongClick()
-                        },
-                    )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
                 },
             )
-            .padding(start = 14.dp, end = if (move != null) 4.dp else 14.dp),
+            .padding(horizontal = 14.dp),
     ) {
         Text(
             text = item.name,
@@ -971,12 +1000,6 @@ private fun TaskRow(
         item.due?.let {
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = it.dueLabel(), color = Ink.copy(alpha = 0.75f), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        if (move != null) {
-            Spacer(modifier = Modifier.width(6.dp))
-            MoveArrow("▲", enabled = canUp) { move(-1) }
-            Spacer(modifier = Modifier.width(4.dp))
-            MoveArrow("▼", enabled = canDown) { move(1) }
         }
     }
 }
@@ -1090,7 +1113,7 @@ private fun CandidatePager(
                 onExpand = viewModel::expandPj,
                 onPeek = viewModel::peek,
                 onToggleReorder = viewModel::toggleReorder,
-                onMove = viewModel::moveTask,
+                onMovePj = viewModel::movePj,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

@@ -62,19 +62,19 @@ class TaskTabTest {
     }
 
     @Test
-    fun savedOrderFirstThenNewTasksInUsualOrder() {
-        val files = listOf(file("a", "PJ_x"), file("b", "PJ_x"), file("c", "PJ_x"), file("d", "PJ_x"))
-        val orders = mapOf("PJ_x" to listOf("c", "gone", "a"))
-        val sections = buildTaskSections(files, emptyList(), emptyMap(), emptySet(), emptyMap(), orders)
-        assertEquals(listOf("c", "a", "b", "d"), sections.single().items.map { it.id })
-    }
-
-    @Test
-    fun savedOrderOnlyAppliesToItsPj() {
-        val files = listOf(file("a", "PJ_x"), file("b", "PJ_x"), file("c", "PJ_y"), file("d", "PJ_y"))
-        val orders = mapOf("PJ_x" to listOf("b", "a"))
-        val sections = buildTaskSections(files, emptyList(), emptyMap(), emptySet(), emptyMap(), orders)
-        assertEquals(listOf(listOf("b", "a"), listOf("c", "d")), sections.map { s -> s.items.map { it.id } })
+    fun savedPjOrderFirstThenNewPjsInUsualOrder() {
+        val files = listOf(
+            file("a", "PJ_x"),
+            file("b", KNOWLEDGE_BASE_PJ),
+            file("c", "PJ_y"),
+            file("d", "PJ_z"),
+        )
+        val cal = listOf(TaskItem("cal:1", TaskKind.CALENDAR, "バイト", "シフト", due = LocalDate.of(2026, 12, 16)))
+        val sections = buildTaskSections(files, cal, emptyMap(), emptySet(), emptyMap(), listOf("PJ_y", "gone", KNOWLEDGE_BASE_PJ))
+        assertEquals(
+            listOf(CALENDAR_SECTION_TITLE, "PJ_y", KNOWLEDGE_BASE_PJ, "PJ_x", "PJ_z"),
+            sections.map { it.title },
+        )
     }
 
     @Test
