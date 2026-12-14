@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aki.tasktimer.R
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import com.aki.tasktimer.domain.DayDelta
 import com.aki.tasktimer.domain.PaymentItem
@@ -450,21 +452,40 @@ private fun StackedChart(
         modifier = modifier
             .fillMaxWidth()
             .height(190.dp)
-            // 指が動いたときはスクロールに譲り、タップのときだけ日を選ぶ（見本と同じ）。
+            // 指が動いたときはスクロールに譲り、ほぼ動かなかったときだけ日を選ぶ（見本と同じ）。
             .pointerInput(days) {
-                detectTapGestures { pos ->
-                    val n = days.size
-                    val axisW = 40.dp.toPx()
-                    val padX = 12.dp.toPx()
-                    val left = axisW + padX
-                    val right = size.width - padX
-                    val idx = if (n <= 1) {
-                        0
-                    } else {
-                        val slot = (right - left) / (n - 1)
-                        ((pos.x - left + slot / 2) / slot).roundToInt().coerceIn(0, n - 1)
+                val slop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    // down を消費しない。消費すると、上に重なるスクロールが動かなくなる。
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var moved = false
+                    var upX: Float? = null
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if ((change.position - down.position).getDistance() > slop) moved = true
+                        if (change.changedToUpIgnoreConsumed()) {
+                            upX = change.position.x
+                            break
+                        }
+                        if (!change.pressed) break
                     }
-                    onSelect(days[idx].day)
+                    val x0 = upX
+                    if (!moved && x0 != null) {
+                        val n = days.size
+                        val axisW = 40.dp.toPx()
+                        val padX = 12.dp.toPx()
+                        val left = axisW + padX
+                        val right = size.width - padX
+                        val idx = if (n <= 1) {
+                            0
+                        } else {
+                            val slot = (right - left) / (n - 1)
+                            // 棒の中心に近い日を選ぶ（中心から半マスずらさない）。
+                            ((x0 - left) / slot).roundToInt().coerceIn(0, n - 1)
+                        }
+                        onSelect(days[idx].day)
+                    }
                 }
             },
     ) {
