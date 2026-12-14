@@ -52,4 +52,30 @@ class PaymentSummaryTest {
         assertEquals("¥5k", PaymentSummaryRules.shortYen(5000))
         assertEquals("−¥2k", PaymentSummaryRules.shortYen(-2000))
     }
+
+    private val v2Json = """
+        {"status":"success","summary":{"v":2,"month":"2026-12","today":"2026-12-14","budget":100000,
+         "days_in_month":31,"fixed":{"total":48620,"items":[]},"waku":1657,"today_spent":600,
+         "month_spent":31558,
+         "today_payments":[{"time":"09:00","merchant":"カフェ","amount":600,"category":"買い食い","kind":"spend"}],
+         "kozeni_settled":0,"kozeni":-11314,
+         "daily":[{"day":13,"spent":-1000,"delta":2657,"by_category":{"送金":2000}},
+                  {"day":14,"spent":600,"delta":1057,"by_category":{"買い食い":600}}]}}
+    """.trimIndent()
+
+    @Test
+    fun readsMonthSpentAndCategoryTotals() {
+        val s = PaymentSummaryRules.parse(JSONObject(v2Json))
+        assertEquals(31558, s.monthSpent)
+        assertEquals(mapOf("送金" to 2000), s.daily[0].byCategory)
+        assertEquals(mapOf("買い食い" to 600), s.daily[1].byCategory)
+    }
+
+    @Test
+    fun oldSummaryWithoutNewFieldsStillReads() {
+        // v1 の集計が残っていても落ちない（作り直す前の端末でも動く）。
+        val s = PaymentSummaryRules.parse(JSONObject(json))
+        assertEquals(0, s.monthSpent)
+        assertTrue(s.daily.all { it.byCategory.isEmpty() })
+    }
 }

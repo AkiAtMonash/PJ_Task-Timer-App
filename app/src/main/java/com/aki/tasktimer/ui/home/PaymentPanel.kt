@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aki.tasktimer.R
+import com.aki.tasktimer.domain.DayDelta
 import com.aki.tasktimer.domain.PaymentSummary
 import com.aki.tasktimer.domain.PaymentSummaryRules
 import com.aki.tasktimer.ui.theme.InkVariant
@@ -76,17 +77,19 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
-// ふだんは灰色寄りに落とす（ADR 0003、2026-12-11 Aki の選択）。鮮やかなのは超過の Warn だけ。
+// 明るくカテゴリを分ける（2026-12-13 Aki の決定。ADR 0003 の「灰色寄りに落とす」はやめる）。
 private val CategoryColors = mapOf(
-    "買い食い" to Color(0xFFA8977A),
-    "外食" to Color(0xFFA0828B),
-    "日用品" to Color(0xFF82998A),
-    "趣味" to Color(0xFF8A86A6),
+    "交通費" to Color(0xFF4FA3E3),
+    "買い食い" to Color(0xFFE8C75A),
+    "外食" to Color(0xFFE2726E),
+    "日用品" to Color(0xFF69C08C),
+    "趣味" to Color(0xFFA98BE0),
+    "その他" to Color(0xFF9AA0A6),
+    // 送金は「その他」と混ぜず、オレンジで分ける（2026-12-13 Aki の決定）。
+    "送金" to Color(0xFFE8964B),
     "固定費" to Color(0xFF6E6E6E),
-    "交通費" to Color(0xFF7C97A6),
-    "その他" to Color(0xFF9A9A9A),
 )
-private fun categoryColor(name: String) = CategoryColors[name] ?: Color(0xFF9A9A9A)
+private fun categoryColor(name: String) = CategoryColors[name] ?: Color(0xFF9AA0A6)
 
 private val Dim = Color(0xFF777777)
 private val Bright = Color(0xFFD8D8D8)
@@ -311,7 +314,7 @@ private fun LastPayment(s: PaymentSummary, staleAt: Long?) {
     }
 }
 
-/** 明細のシート：今日の決済、毎日の小銭の出入りとたまった額、下に小さく1日の枠の式。 */
+/** 明細のシート：上の数字（小銭と今月の決済）、積み上げ棒と小銭の線、今日の決済。 */
 @Composable
 private fun PaymentSheet(s: PaymentSummary) {
     Column(
@@ -320,12 +323,35 @@ private fun PaymentSheet(s: PaymentSummary) {
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
     ) {
-        Text("今日の決済", color = OnInk, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text("小銭", color = Bright, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(
+                    yen(s.kozeni),
+                    color = if (s.kozeni < 0) Warn else OnInk,
+                    fontSize = 22.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                Text("今月の決済", color = OnInkMuted, fontSize = 11.sp)
+                Text(yen(s.monthSpent), color = OnInk, fontSize = 14.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
+            }
+        }
+        StackedChart(s, modifier = Modifier.padding(top = 12.dp))
+        ChartLegend(s, modifier = Modifier.padding(top = 8.dp))
+
+        Text(
+            "今日の決済", color = OnInk, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 22.dp),
+        )
         Spacer(Modifier.height(8.dp))
-        if (s.todayPayments.isEmpty()) {
+        // 固定費は小銭に効かないので、一覧にも出さない（2026-12-13 の決定）。
+        val shown = s.todayPayments.filter { it.kind != "fixed" }
+        if (shown.isEmpty()) {
             Text("まだありません", color = OnInkMuted, fontSize = 13.sp)
         }
-        s.todayPayments.asReversed().forEach { p ->
+        shown.asReversed().forEach { p ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -334,50 +360,75 @@ private fun PaymentSheet(s: PaymentSummary) {
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(p.category)))
                 Spacer(Modifier.width(6.dp))
-                val note = when (p.kind) {
-                    "fixed" -> "（固定費・枠と比べない）"
-                    "receive" -> "（受取）"
-                    else -> ""
-                }
-                Text(p.merchant + note, color = Color(0xFFCCCCCC), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                Text(
+                    p.merchant + if (p.kind == "receive") "（受取）" else "",
+                    color = Color(0xFFCCCCCC), fontSize = 12.5.sp, modifier = Modifier.weight(1f),
+                )
                 Text(
                     (if (p.kind == "receive") "+" else "") + yen(p.amount),
                     color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
                 )
             }
         }
-
-        Text(
-            "小銭 ${yen(s.kozeni)}", color = OnInk, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        Text(
-            "棒が毎日の出入り（枠 − 使った額）、線がたまった小銭。薄い棒は今日の見込み",
-            color = OnInkMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp),
-        )
-        KozeniChart(s)
-        // 枠の式は大きく出さず、下に1行だけ添える（2026-12-11 Aki の指摘）。
-        Text(
-            "1日の枠 ${yen(s.waku)} ＝（予算 ${yen(s.budget)} − 固定費の見込み ${yen(s.fixedTotal)}）÷ ${s.daysInMonth}日",
-            color = OnInkMuted, fontSize = 10.5.sp, fontFamily = Mono,
-            modifier = Modifier.padding(top = 12.dp),
-        )
     }
 }
 
+/** 棒に積む順番。その月に無いカテゴリは凡例にも出さない。 */
+private val CategoryOrder = listOf("交通費", "買い食い", "外食", "日用品", "趣味", "その他", "送金")
+
+private fun monthCategories(days: List<DayDelta>): List<String> {
+    val totals = mutableMapOf<String, Int>()
+    for (d in days) for ((k, v) in d.byCategory) totals[k] = (totals[k] ?: 0) + v
+    val known = CategoryOrder.filter { (totals[it] ?: 0) > 0 }
+    val unknown = totals.keys.filter { it !in CategoryOrder && (totals[it] ?: 0) > 0 }.sorted()
+    return known + unknown
+}
+
 @Composable
-private fun KozeniChart(s: PaymentSummary) {
-    val deltas = s.daily.map { it.delta }
-    if (deltas.isEmpty()) return
+private fun ChartLegend(s: PaymentSummary, modifier: Modifier = Modifier) {
+    val cats = remember(s) { monthCategories(s.daily) }
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        cats.forEach { cat ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(cat)))
+                Spacer(Modifier.width(4.dp))
+                Text(cat, color = OnInkMuted, fontSize = 10.5.sp)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(12.dp).height(2.dp).background(OnInk))
+            Spacer(Modifier.width(4.dp))
+            Text("小銭", color = OnInkMuted, fontSize = 10.5.sp)
+        }
+    }
+}
+
+/**
+ * 1日1本の積み上げ棒（カテゴリ別。固定費は入れない）と、たまった小銭の折れ線。
+ * 棒と線は同じ目盛りに置く（2026-12-13 のD案）。
+ */
+@Composable
+private fun StackedChart(s: PaymentSummary, modifier: Modifier = Modifier) {
+    val days = s.daily
+    if (days.isEmpty()) return
+    val cats = remember(s) { monthCategories(days) }
+    val bars = days.map { d -> cats.sumOf { d.byCategory[it] ?: 0 } }
     var acc = 0
-    val cum = deltas.map { acc += it; acc }
-    Canvas(modifier = Modifier.fillMaxWidth().height(190.dp)) {
-        val n = deltas.size
+    val cum = days.map { acc += it.delta; acc }
+    Canvas(modifier = modifier.fillMaxWidth().height(190.dp)) {
+        val n = days.size
         val axisW = 40.dp.toPx()
         val padX = 12.dp.toPx()
         val labelH = 16.dp.toPx()
         // 縦軸：棒と線は同じ円の目盛り。きりのいい刻みで3〜4本（2026-12-11 Aki の指摘）。
-        val ticks = PaymentSummaryRules.axisTicks(minOf(0, deltas.min(), cum.min()), maxOf(0, deltas.max(), cum.max()))
+        val ticks = PaymentSummaryRules.axisTicks(
+            minOf(0, bars.min(), cum.min()),
+            maxOf(0, bars.max(), cum.max()),
+        )
         val lo = ticks.first().toFloat()
         val hi = ticks.last().toFloat()
         fun x(i: Int) = if (n == 1) (axisW + size.width) / 2 else axisW + padX + i * (size.width - axisW - padX * 2) / (n - 1)
@@ -403,16 +454,23 @@ private fun KozeniChart(s: PaymentSummary) {
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
         }
-        deltas.forEachIndexed { i, v ->
-            val today = i == n - 1
-            val top = minOf(y(0), y(v))
-            drawRoundRect(
-                (if (v < 0) Warn else Color(0xFF84909B)).copy(alpha = if (today) 0.4f else 0.9f),
-                topLeft = Offset(x(i) - bw / 2, top),
-                size = Size(bw, maxOf(1f, kotlin.math.abs(y(v) - y(0)))),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
-            )
-            drawContext.canvas.nativeCanvas.drawText("${s.daily[i].day}", x(i), size.height - 3.dp.toPx(), paint)
+        days.forEachIndexed { i, d ->
+            // 今日の棒は、まだ終わっていないことが分かるよう薄くする。
+            val alpha = if (i == n - 1) 0.45f else 0.95f
+            var base = 0
+            for (cat in cats) {
+                val v = d.byCategory[cat] ?: 0
+                if (v <= 0) continue
+                val from = y(base)
+                base += v
+                val to = y(base)
+                drawRect(
+                    categoryColor(cat).copy(alpha = alpha),
+                    topLeft = Offset(x(i) - bw / 2, to),
+                    size = Size(bw, maxOf(1f, from - to)),
+                )
+            }
+            drawContext.canvas.nativeCanvas.drawText("${d.day}", x(i), size.height - 3.dp.toPx(), paint)
         }
         val path = Path()
         cum.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }

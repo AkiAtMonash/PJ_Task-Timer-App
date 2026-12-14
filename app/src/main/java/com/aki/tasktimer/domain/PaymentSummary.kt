@@ -17,6 +17,8 @@ data class PaymentSummary(
     val kozeniSettled: Int,
     val kozeni: Int,
     val daily: List<DayDelta>,
+    /** 今月の決済（固定費を除く。送金は含む）。Worker が数える。 */
+    val monthSpent: Int = 0,
 ) {
     /** 1日の枠のうち今日あと使える額。マイナスなら超過。 */
     val left: Int get() = waku - todaySpent
@@ -31,7 +33,16 @@ data class PaymentSummary(
 /** kind: "spend"（枠と比べる支出）・"fixed"（固定費。比べない）・"receive"（受取。支出から引く） */
 data class TodayPayment(val time: String, val merchant: String, val amount: Int, val category: String, val kind: String)
 
-data class DayDelta(val day: Int, val spent: Int, val delta: Int)
+/**
+ * 1日の棒。byCategory は固定費を除いた支出のカテゴリ別の額（送金は「送金」）。
+ * 古い集計（v1）には無いので、空のまま読む。
+ */
+data class DayDelta(
+    val day: Int,
+    val spent: Int,
+    val delta: Int,
+    val byCategory: Map<String, Int> = emptyMap(),
+)
 
 object PaymentSummaryRules {
 
@@ -60,8 +71,17 @@ object PaymentSummaryRules {
             kozeni = s.optInt("kozeni"),
             daily = (0 until (daily?.length() ?: 0)).mapNotNull { i ->
                 val o = daily?.optJSONObject(i) ?: return@mapNotNull null
-                DayDelta(o.optInt("day"), o.optInt("spent"), o.optInt("delta"))
+                val cats = o.optJSONObject("by_category")
+                DayDelta(
+                    day = o.optInt("day"),
+                    spent = o.optInt("spent"),
+                    delta = o.optInt("delta"),
+                    byCategory = if (cats == null) emptyMap() else cats.keys().asSequence()
+                        .associateWith { k -> cats.optInt(k) }
+                        .filterValues { it != 0 },
+                )
             },
+            monthSpent = s.optInt("month_spent"),
         )
     }
 
