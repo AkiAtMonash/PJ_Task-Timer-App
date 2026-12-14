@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -328,6 +329,8 @@ private fun PaymentSheet(s: PaymentSummary) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            // 高さを決めておく。日を押して一覧が増えてもシートが伸びず、グラフの位置が動かない。
+            .fillMaxHeight(0.66f)
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
     ) {
