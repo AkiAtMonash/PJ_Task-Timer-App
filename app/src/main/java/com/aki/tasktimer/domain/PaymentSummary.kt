@@ -35,14 +35,19 @@ data class TodayPayment(val time: String, val merchant: String, val amount: Int,
 
 /**
  * 1日の棒。byCategory は固定費を除いた支出のカテゴリ別の額（送金は「送金」）。
- * 古い集計（v1）には無いので、空のまま読む。
+ * items は棒を押したときに出すその日の決済（固定費と受取は含まない）。
+ * 古い集計（v1・v2）には無いので、空のまま読む。
  */
 data class DayDelta(
     val day: Int,
     val spent: Int,
     val delta: Int,
     val byCategory: Map<String, Int> = emptyMap(),
+    val items: List<PaymentItem> = emptyList(),
 )
+
+/** 棒を押したときに出す、その日の決済1件。 */
+data class PaymentItem(val time: String, val merchant: String, val amount: Int, val category: String)
 
 object PaymentSummaryRules {
 
@@ -72,6 +77,7 @@ object PaymentSummaryRules {
             daily = (0 until (daily?.length() ?: 0)).mapNotNull { i ->
                 val o = daily?.optJSONObject(i) ?: return@mapNotNull null
                 val cats = o.optJSONObject("by_category")
+                val items = o.optJSONArray("items")
                 DayDelta(
                     day = o.optInt("day"),
                     spent = o.optInt("spent"),
@@ -79,6 +85,15 @@ object PaymentSummaryRules {
                     byCategory = if (cats == null) emptyMap() else cats.keys().asSequence()
                         .associateWith { k -> cats.optInt(k) }
                         .filterValues { it != 0 },
+                    items = (0 until (items?.length() ?: 0)).mapNotNull { j ->
+                        val item = items?.optJSONObject(j) ?: return@mapNotNull null
+                        PaymentItem(
+                            time = item.optString("time"),
+                            merchant = item.optString("merchant"),
+                            amount = item.optInt("amount"),
+                            category = item.optString("category").ifBlank { "その他" },
+                        )
+                    },
                 )
             },
             monthSpent = s.optInt("month_spent"),

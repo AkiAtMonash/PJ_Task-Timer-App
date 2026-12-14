@@ -59,7 +59,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aki.tasktimer.R
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.aki.tasktimer.domain.DayDelta
+import com.aki.tasktimer.domain.PaymentItem
 import com.aki.tasktimer.domain.PaymentSummary
 import com.aki.tasktimer.domain.PaymentSummaryRules
 import com.aki.tasktimer.ui.theme.InkVariant
@@ -74,6 +77,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -314,9 +318,11 @@ private fun LastPayment(s: PaymentSummary, staleAt: Long?) {
     }
 }
 
-/** 明細のシート：上の数字（小銭と今月の決済）、積み上げ棒と小銭の線、今日の決済。 */
+/** 明細のシート：上の数字（小銭と今月の決済）、積み上げ棒と小銭の線、押した日の決済、今日の決済。 */
 @Composable
 private fun PaymentSheet(s: PaymentSummary) {
+    // グラフで押した日。null なら何も出さない（見本 payments-trend.html と同じ）。
+    var selected by remember(s) { mutableStateOf<Int?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -338,8 +344,24 @@ private fun PaymentSheet(s: PaymentSummary) {
                 Text(yen(s.monthSpent), color = OnInk, fontSize = 14.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
             }
         }
-        StackedChart(s, modifier = Modifier.padding(top = 12.dp))
+        StackedChart(
+            s,
+            selectedDay = selected,
+            onSelect = { day -> selected = if (selected == day) null else day },
+            modifier = Modifier.padding(top = 12.dp),
+        )
         ChartLegend(s, modifier = Modifier.padding(top = 8.dp))
+        selected?.let { day ->
+            val d = s.daily.firstOrNull { it.day == day }
+            if (d != null) {
+                DayBox(
+                    month = s.today.take(7).substring(5).toIntOrNull() ?: 0,
+                    day = day,
+                    items = d.items,
+                    onClose = { selected = null },
+                )
+            }
+        }
 
         Text(
             "今日の決済", color = OnInk, fontSize = 17.sp, fontWeight = FontWeight.Bold,
@@ -409,17 +431,43 @@ private fun ChartLegend(s: PaymentSummary, modifier: Modifier = Modifier) {
 
 /**
  * 1日1本の積み上げ棒（カテゴリ別。固定費は入れない）と、たまった小銭の折れ線。
- * 棒と線は同じ目盛りに置く（2026-12-13 のD案）。
+ * 棒と線は同じ目盛りに置く（2026-12-13 のD案）。棒を押すとその日を選ぶ。
  */
 @Composable
-private fun StackedChart(s: PaymentSummary, modifier: Modifier = Modifier) {
+private fun StackedChart(
+    s: PaymentSummary,
+    selectedDay: Int?,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val days = s.daily
     if (days.isEmpty()) return
     val cats = remember(s) { monthCategories(days) }
     val bars = days.map { d -> cats.sumOf { d.byCategory[it] ?: 0 } }
     var acc = 0
     val cum = days.map { acc += it.delta; acc }
-    Canvas(modifier = modifier.fillMaxWidth().height(190.dp)) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            // 指が動いたときはスクロールに譲り、タップのときだけ日を選ぶ（見本と同じ）。
+            .pointerInput(days) {
+                detectTapGestures { pos ->
+                    val n = days.size
+                    val axisW = 40.dp.toPx()
+                    val padX = 12.dp.toPx()
+                    val left = axisW + padX
+                    val right = size.width - padX
+                    val idx = if (n <= 1) {
+                        0
+                    } else {
+                        val slot = (right - left) / (n - 1)
+                        ((pos.x - left + slot / 2) / slot).roundToInt().coerceIn(0, n - 1)
+                    }
+                    onSelect(days[idx].day)
+                }
+            },
+    ) {
         val n = days.size
         val axisW = 40.dp.toPx()
         val padX = 12.dp.toPx()
@@ -454,9 +502,24 @@ private fun StackedChart(s: PaymentSummary, modifier: Modifier = Modifier) {
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
         }
+        // 押した日は、うっすら帯を敷いてどれを選んでいるか分かるようにする。
+        val selIdx = days.indexOfFirst { it.day == selectedDay }
+        if (selIdx >= 0) {
+            val half = if (n == 1) bw * 1.6f else (size.width - axisW - padX * 2) / (n - 1) / 2
+            drawRoundRect(
+                Color.White.copy(alpha = 0.07f),
+                topLeft = Offset(x(selIdx) - half, 4.dp.toPx()),
+                size = Size(half * 2, size.height - labelH - 8.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+            )
+        }
         days.forEachIndexed { i, d ->
-            // 今日の棒は、まだ終わっていないことが分かるよう薄くする。
-            val alpha = if (i == n - 1) 0.45f else 0.95f
+            // 今日の棒は、まだ終わっていないことが分かるよう薄くする。押した日は濃くする。
+            val alpha = when {
+                d.day == selectedDay -> 1f
+                i == n - 1 -> 0.45f
+                else -> 0.95f
+            }
             var base = 0
             for (cat in cats) {
                 val v = d.byCategory[cat] ?: 0
@@ -476,5 +539,46 @@ private fun StackedChart(s: PaymentSummary, modifier: Modifier = Modifier) {
         cum.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
         drawPath(path, OnInk, style = Stroke(2.dp.toPx()))
         cum.forEachIndexed { i, v -> drawCircle(OnInk, if (i == n - 1) 4.dp.toPx() else 2.5.dp.toPx(), Offset(x(i), y(v))) }
+    }
+}
+
+/** グラフで押した日の決済。見本（payments-trend.html）の日ごとの箱に合わせる。 */
+@Composable
+private fun DayBox(month: Int, day: Int, items: List<PaymentItem>, onClose: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$month/$day の決済", color = OnInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text(
+                yen(items.sumOf { it.amount }),
+                color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "×", color = OnInkMuted, fontSize = 15.sp,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onClose)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        if (items.isEmpty()) {
+            Text("決済はありません", color = OnInkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        items.forEach { p ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            ) {
+                Text(p.time, color = OnInkMuted, style = MonoLabel)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(p.category)))
+                Spacer(Modifier.width(6.dp))
+                Text(p.merchant, color = Color(0xFFCCCCCC), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                Text(
+                    yen(p.amount), color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
