@@ -60,4 +60,28 @@ class TaskTabTest {
         assertNull(parseCalendarTask("1", "✅[卒論] 何か", "", LocalDate.of(2026, 12, 1)))
         assertNull(parseCalendarTask("2", "週次見直し", "", LocalDate.of(2026, 12, 1)))
     }
+
+    @Test
+    fun savedPjOrderFirstThenNewPjsInUsualOrder() {
+        val files = listOf(
+            file("a", "PJ_x"),
+            file("b", KNOWLEDGE_BASE_PJ),
+            file("c", "PJ_y"),
+            file("d", "PJ_z"),
+        )
+        val cal = listOf(TaskItem("cal:1", TaskKind.CALENDAR, "バイト", "シフト", due = LocalDate.of(2026, 12, 16)))
+        val sections = buildTaskSections(files, cal, emptyMap(), emptySet(), emptyMap(), listOf("PJ_y", "gone", KNOWLEDGE_BASE_PJ))
+        assertEquals(
+            listOf(CALENDAR_SECTION_TITLE, "PJ_y", KNOWLEDGE_BASE_PJ, "PJ_x", "PJ_z"),
+            sections.map { it.title },
+        )
+    }
+
+    @Test
+    fun moveInOrderSwapsAndStopsAtEnds() {
+        assertEquals(listOf("b", "a", "c"), moveInOrder(listOf("a", "b", "c"), 1, -1))
+        assertEquals(listOf("a", "c", "b"), moveInOrder(listOf("a", "b", "c"), 1, 1))
+        assertNull(moveInOrder(listOf("a", "b", "c"), 0, -1))
+        assertNull(moveInOrder(listOf("a", "b", "c"), 2, 1))
+    }
 }

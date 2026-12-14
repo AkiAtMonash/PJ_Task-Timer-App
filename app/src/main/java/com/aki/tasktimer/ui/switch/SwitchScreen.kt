@@ -1,5 +1,13 @@
 package com.aki.tasktimer.ui.switch
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import android.content.res.Configuration
 import android.widget.Toast
 import android.Manifest
@@ -45,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +78,7 @@ import com.aki.tasktimer.data.calendar.loadDaySchedule
 import com.aki.tasktimer.data.calendar.loadCalendarTasks
 import com.aki.tasktimer.data.tasks.RunningTask
 import com.aki.tasktimer.domain.TaskItem
+import com.aki.tasktimer.domain.TaskSection
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
@@ -153,6 +163,8 @@ fun SwitchScreen(
                 override suspend fun setRunningTask(task: RunningTask?) = repo.setRunningTask(task)
                 override suspend fun markDone(task: RunningTask) = repo.markDone(task)
                 override suspend fun flushDone() = repo.flushDone()
+                override suspend fun pjOrder() = repo.pjOrder()
+                override suspend fun setPjOrder(pjs: List<String>) = repo.setPjOrder(pjs)
             },
         )
     }
@@ -456,6 +468,7 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             task = task,
             color = Color(task.color(state.taskStyles)),
             onOpen = { keyboard?.hide(); viewModel.openPeek() },
+            onComplete = viewModel::completePeek,
             onDismiss = viewModel::closePeek,
         )
     }
@@ -824,13 +837,18 @@ private fun CandidateTabs(selected: CandidateTab, onSelect: (CandidateTab) -> Un
     }
 }
 
-/** タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。 */
+/**
+ * タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。
+ * PJ の見出しを押すと PJ の並べ替えになる（札を隠して見出しだけを並べ、右端の ▲▼ で動かす）。もう一度押すと戻る。
+ */
 @Composable
 private fun TaskTabView(
     state: SwitchUiState,
     onSelect: (TaskItem) -> Unit,
     onExpand: (String) -> Unit,
     onPeek: (TaskItem) -> Unit,
+    onToggleReorder: () -> Unit,
+    onMovePj: (String, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val styles = state.taskStyles
@@ -845,9 +863,22 @@ private fun TaskTabView(
                 fontSize = 12.sp,
             )
         }
+        if (state.reorderingPjs) {
+            PjOrderList(
+                sections = state.taskSections.filterNot { it.isCalendar },
+                onDone = onToggleReorder,
+                onMove = onMovePj,
+            )
+            return@Column
+        }
         state.taskSections.forEach { section ->
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .then(if (section.isCalendar) Modifier else Modifier.clickable(onClick = onToggleReorder))
+                        .padding(start = 2.dp, bottom = 5.dp, end = 12.dp),
+                ) {
                     if (!section.isCalendar) {
                         Box(
                             modifier = Modifier
@@ -891,6 +922,106 @@ private fun TaskTabView(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * PJ の並べ替え。PJ の行を指でつかんで上下に動かし、離した所に入れる。ほかの行はよけて隙間を空ける。
+ * 行を押す（動かさずに離す）と並べ替えを終える。
+ */
+@Composable
+private fun PjOrderList(
+    sections: List<TaskSection>,
+    onDone: () -> Unit,
+    onMove: (String, Int) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val rowHeight = 44.dp
+    val gap = 9.dp
+    val slotPx = with(LocalDensity.current) { (rowHeight + gap).toPx() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+    // 指を離したときは、つかんだ後に並びが変わっていても最新の並びで計算する。
+    val latestSections by rememberUpdatedState(sections)
+    val latestOnMove by rememberUpdatedState(onMove)
+    val from = sections.indexOfFirst { it.title == dragging }
+    val to = if (from < 0) -1 else (from + Math.round(offset / slotPx)).coerceIn(0, sections.lastIndex)
+
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        sections.forEachIndexed { index, section ->
+            val isDragged = index == from
+            // つかんだ行は指に付いてくる。間の行は 1 行ぶんずれて、落とす先を空ける。
+            val shift = when {
+                isDragged -> offset
+                from < 0 -> 0f
+                from < to && index in (from + 1)..to -> -slotPx
+                from > to && index in to until from -> slotPx
+                else -> 0f
+            }
+            val animated by animateFloatAsState(
+                targetValue = shift,
+                animationSpec = if (isDragged) snap() else tween(150),
+                label = "pjShift",
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .zIndex(if (isDragged) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = animated
+                        if (isDragged) {
+                            scaleX = 1.03f
+                            scaleY = 1.03f
+                            shadowElevation = 12f
+                        }
+                    }
+                    .fillMaxWidth()
+                    .height(rowHeight)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(section.color))
+                    .pointerInput(section.title) {
+                        detectDragGestures(
+                            onDragStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                dragging = section.title
+                                offset = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                offset += amount.y
+                            },
+                            onDragEnd = {
+                                val list = latestSections
+                                val f = list.indexOfFirst { it.title == dragging }
+                                val t = (f + Math.round(offset / slotPx)).coerceIn(0, list.lastIndex)
+                                if (f >= 0 && t != f) latestOnMove(section.title, t - f)
+                                dragging = null
+                                offset = 0f
+                            },
+                            onDragCancel = {
+                                dragging = null
+                                offset = 0f
+                            },
+                        )
+                    }
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 14.dp),
+            ) {
+                Text(
+                    text = section.title,
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = "${section.items.size}", color = Ink.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(modifier = Modifier.weight(1f))
+                Text(text = "≡", color = Ink.copy(alpha = 0.55f), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -1022,6 +1153,8 @@ private fun CandidatePager(
                 onSelect = { task -> keyboard?.hide(); viewModel.selectTask(task) },
                 onExpand = viewModel::expandPj,
                 onPeek = viewModel::peek,
+                onToggleReorder = viewModel::toggleReorder,
+                onMovePj = viewModel::movePj,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -1032,9 +1165,16 @@ private fun CandidatePager(
 
 /**
  * タスクの札を長押ししたときの中身の表示。中身をもう一度押すと始める画面へ、外側を押すと閉じる。
+ * 右下の「完了」で、始めずにそのタスクを完了にする。
  */
 @Composable
-private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun TaskPeekDialog(
+    task: TaskItem,
+    color: Color,
+    onOpen: () -> Unit,
+    onComplete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1088,15 +1228,29 @@ private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onD
                         .verticalScroll(rememberScrollState())
                         .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                 )
-                if (foot.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+                ) {
                     Text(
                         text = foot,
                         color = OnInkMuted,
                         fontSize = 10.5.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                        modifier = Modifier.weight(1f),
                     )
-                } else {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Accent)
+                            .clickable(onClick = onComplete)
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                    ) {
+                        Text(text = "完了", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             }
         }
