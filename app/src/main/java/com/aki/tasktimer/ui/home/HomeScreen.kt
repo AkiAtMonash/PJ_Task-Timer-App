@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aki.tasktimer.TaskTimerApp
+import com.aki.tasktimer.data.calendar.loadMonthPlanEvents
+import com.aki.tasktimer.data.model.CalendarEvent
 import com.aki.tasktimer.data.model.Session
 import com.aki.tasktimer.domain.elapsedMinutes
 import com.aki.tasktimer.ui.component.DisplayNumber
@@ -69,6 +71,7 @@ import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.Warn
 import com.aki.tasktimer.ui.theme.color
 import com.aki.tasktimer.ui.util.formatElapsed
+import java.time.LocalDate
 
 /**
  * ホーム画面。進行中／未計測の 2 状態（docs/01_SPEC.md 4.1 / 4.2）。
@@ -177,12 +180,18 @@ fun HomeScreen(
                 contentPadding = innerPadding,
             )
         } else if (session != null) {
+            val appContext = context.applicationContext
             RunningHome(
                 session = session,
                 now = uiState.now,
                 payments = uiState.payments,
                 pile = viewModel.pile,
                 onSwitch = onStart,
+                onSavePlans = viewModel::savePlans,
+                loadMonthEvents = {
+                    val today = LocalDate.now()
+                    appContext.loadMonthPlanEvents(today.year, today.monthValue)
+                },
                 modifier = Modifier.padding(innerPadding),
             )
         } else {
@@ -202,6 +211,8 @@ private fun RunningHome(
     payments: PaymentPanelState,
     pile: CoinPileController,
     onSwitch: () -> Unit,
+    onSavePlans: (Map<Int, Int?>) -> Unit,
+    loadMonthEvents: suspend () -> Map<Int, List<CalendarEvent>>,
     modifier: Modifier = Modifier,
 ) {
     val elapsed = elapsedMinutes(session.startedAt, now)
@@ -270,7 +281,14 @@ private fun RunningHome(
 
         // 進捗バーと終了ボタンの間の余白に、今日の決済と小銭を経過時間より控えめに出す（ADR 0003）。
         // 硬貨が降っている間は、小銭の金額が ¥0 から着地した分だけ数え上がる。
-        PaymentPanel(state = payments, now = now, modifier = Modifier.padding(bottom = 14.dp), kozeniShown = kozeniShown)
+        PaymentPanel(
+            state = payments,
+            now = now,
+            modifier = Modifier.padding(bottom = 14.dp),
+            kozeniShown = kozeniShown,
+            onSavePlans = onSavePlans,
+            loadEvents = loadMonthEvents,
+        )
 
         // 「中断（記録して停止）」は置かない。記録が止まっている瞬間を作らないのがこのアプリの前提で、
         // 「今のを終えて別のことを始める」は切り替えそのもの（docs/01_SPEC.md 4.1）。

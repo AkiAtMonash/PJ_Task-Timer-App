@@ -93,4 +93,28 @@ class PaymentSummaryTest {
         assertTrue(s.daily.all { it.byCategory.isEmpty() })
         assertTrue(s.daily.all { it.items.isEmpty() })
     }
+
+    private val v4Json = """
+        {"status":"success","summary":{"v":4,"month":"2026-12","today":"2026-12-12","budget":100000,
+         "days_in_month":31,"fixed":{"total":54620,"items":[]},"waku":1463,"today_spent":610,
+         "month_spent":20000,"today_payments":[],"kozeni_settled":-4416,"kozeni":-3563,
+         "plans":{"13":1000,"22":1141},"repay_date":"2026-12-22","repay_days_left":10,
+         "daily":[]}}
+    """.trimIndent()
+
+    @Test
+    fun readsPlansAndRepayDays() {
+        val s = PaymentSummaryRules.parse(JSONObject(v4Json))
+        assertEquals(mapOf(13 to 1000, 22 to 1141), s.plans)
+        assertEquals("2026-12-22", s.repayDate)
+        assertEquals(10, s.repayDaysLeft)
+    }
+
+    @Test
+    fun missingRepayFieldsBecomeNull() {
+        val s = PaymentSummaryRules.parse(JSONObject(v3Json))
+        assertTrue(s.plans.isEmpty())
+        assertEquals(null, s.repayDate)
+        assertEquals(null, s.repayDaysLeft)
+    }
 }

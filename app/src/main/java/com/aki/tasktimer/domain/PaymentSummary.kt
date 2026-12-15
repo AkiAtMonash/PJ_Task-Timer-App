@@ -19,6 +19,12 @@ data class PaymentSummary(
     val daily: List<DayDelta>,
     /** 今月の決済（固定費を除く。送金は含む）。Worker が数える。 */
     val monthSpent: Int = 0,
+    /** 稼ぐ日：その日はこの額で過ごすと決めた日（日 → 予定額）。ADR 0019 */
+    val plans: Map<Int, Int> = emptyMap(),
+    /** 小銭がゼロに戻る日（YYYY-MM-DD）。予定の合計で届かないときは null */
+    val repayDate: String? = null,
+    /** 今日からゼロに戻る日まで何日か。今日なら 0、届かないときは null */
+    val repayDaysLeft: Int? = null,
 ) {
     /** 1日の枠のうち今日あと使える額。マイナスなら超過。 */
     val left: Int get() = waku - todaySpent
@@ -97,6 +103,12 @@ object PaymentSummaryRules {
                 )
             },
             monthSpent = s.optInt("month_spent"),
+            plans = s.optJSONObject("plans")?.let { o ->
+                o.keys().asSequence().mapNotNull { k -> k.toIntOrNull() }
+                    .associateWith { d -> o.optInt(d.toString()) }
+            } ?: emptyMap(),
+            repayDate = if (s.isNull("repay_date")) null else s.optString("repay_date").ifBlank { null },
+            repayDaysLeft = if (s.isNull("repay_days_left")) null else s.optInt("repay_days_left"),
         )
     }
 

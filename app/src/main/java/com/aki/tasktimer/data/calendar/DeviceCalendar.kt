@@ -75,6 +75,56 @@ private fun Context.readTodayEvents(now: Long, zone: ZoneId): List<CalendarEvent
 }
 
 /**
+ * 稼ぐ日を選ぶシートに薄く出す予定（今日から月末まで、時間の決まったものだけ）。
+ * 読むカレンダーは今日の予定と同じく、本人のメインと「タスク」だけ（2026-12-09 の決定）。
+ * 許可が無ければ空。日 → その日の予定（時刻順）。
+ */
+suspend fun Context.loadMonthPlanEvents(year: Int, month: Int): Map<Int, List<CalendarEvent>> = withContext(Dispatchers.IO) {
+    if (!hasCalendarPermission()) return@withContext emptyMap()
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val first = LocalDate.of(year, month, 1)
+    val last = first.withDayOfMonth(first.lengthOfMonth())
+    if (last.isBefore(today)) return@withContext emptyMap()
+    val from = maxOf(today, first).atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = last.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+        ContentUris.appendId(it, from)
+        ContentUris.appendId(it, to)
+    }.build()
+    val projection = arrayOf(
+        CalendarContract.Instances.TITLE,
+        CalendarContract.Instances.BEGIN,
+        CalendarContract.Instances.END,
+        CalendarContract.Instances.ALL_DAY,
+        CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+    )
+    val selection = "(${CalendarContract.Calendars.IS_PRIMARY} = 1 OR " +
+        "${CalendarContract.Instances.CALENDAR_DISPLAY_NAME} = ?)"
+    return@withContext try {
+        contentResolver.query(uri, projection, selection, arrayOf(TASK_CALENDAR_NAME), null)?.use { cursor ->
+            val byDay = mutableMapOf<Int, MutableList<CalendarEvent>>()
+            while (cursor.moveToNext()) {
+                if (cursor.getInt(3) == 1) continue
+                val begin = cursor.getLong(1)
+                val ev = CalendarEvent(
+                    title = cursor.getString(0).orEmpty(),
+                    begin = begin,
+                    end = cursor.getLong(2),
+                    allDay = false,
+                    calendarName = cursor.getString(4).orEmpty(),
+                )
+                val day = Instant.ofEpochMilli(begin).atZone(zone).toLocalDate().dayOfMonth
+                byDay.getOrPut(day) { mutableListOf() }.add(ev)
+            }
+            byDay.mapValues { (_, list) -> list.sortedBy { it.begin } }
+        } ?: emptyMap()
+    } catch (e: SecurityException) {
+        emptyMap()
+    }
+}
+
+/**
  * 「タスク」カレンダーの締切つきタスク（タスクタブの「カレンダー」欄）。許可が無ければ空。
  *
  * 今日から 120 日先までに帯がかかるもので、題名が `[PJ名] やること` の形、✅ の付いていないもの。

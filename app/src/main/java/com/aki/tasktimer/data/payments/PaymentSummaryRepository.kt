@@ -15,8 +15,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 private val Context.paymentDataStore: DataStore<Preferences> by preferencesDataStore(name = "payment_summary")
@@ -70,6 +72,25 @@ class PaymentSummaryRepository(
             null
         } catch (e: org.json.JSONException) {
             null
+        }
+    }
+
+    /**
+     * 稼ぐ日を1日ぶん登録する（決済確認 ADR 0019）。amount が null なら解除。
+     * 成功したら true。呼ぶ側は続けて refresh() で集計を取り直す。
+     */
+    suspend fun savePlan(day: Int, amount: Int?): Boolean = withContext(Dispatchers.IO) {
+        val key = secret()?.takeIf { D1Api.isValidSecret(it) } ?: return@withContext false
+        val body = JSONObject().put("day", day).put("amount", amount ?: JSONObject.NULL).toString()
+        val request = Request.Builder()
+            .url("$baseUrl/payments/plans")
+            .header("X-Webhook-Secret", key)
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        try {
+            client.newCall(request).execute().use { res -> res.isSuccessful }
+        } catch (e: IOException) {
+            false
         }
     }
 

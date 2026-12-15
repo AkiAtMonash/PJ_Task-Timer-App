@@ -10,8 +10,12 @@ import com.aki.tasktimer.data.repository.SessionRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -45,6 +49,9 @@ class HomeViewModel(
      */
     val pile = CoinPileController(coinPileStore, viewModelScope)
 
+    // 稼ぐ日を保存した直後に集計を取り直すための合図
+    private val refreshNow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     // 画面を開いた時と、表示中は 60 秒ごとに取りに行く（ADR 0003）。
     // 画面が見えなくなると WhileSubscribed で止まるので、裏で通信し続けない。
     private val payments = flow {
@@ -54,9 +61,22 @@ class HomeViewModel(
             val fresh = paymentRepository.refresh()
             if (fresh != null) current = fresh
             emit(PaymentPanelState(current, stale = fresh == null && current != null))
-            delay(60_000)
+            withTimeoutOrNull(60_000) { refreshNow.first() }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PaymentPanelState(null, stale = false))
+
+    /** 稼ぐ日の変更をまとめて保存する（amount が null なら解除）。全部送れたら集計を取り直す。 */
+    fun savePlans(changes: Map<Int, Int?>) {
+        if (changes.isEmpty()) return
+        viewModelScope.launch {
+            // 1日ずつ順に送る。Worker は1件ごとに集計を作り直すので、行き違わないよう待つ
+            var ok = true
+            for ((day, amount) in changes) {
+                if (!paymentRepository.savePlan(day, amount)) ok = false
+            }
+            if (ok) refreshNow.tryEmit(Unit)
+        }
+    }
 
     // 1 秒ごとに現在時刻を流すだけ。while(true) の無限ループは
     // WhileSubscribed(5_000) により画面が見えなくなると止まる。

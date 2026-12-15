@@ -4,9 +4,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aki.tasktimer.R
+import com.aki.tasktimer.data.model.CalendarEvent
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -68,6 +72,7 @@ import com.aki.tasktimer.domain.DayDelta
 import com.aki.tasktimer.domain.PaymentItem
 import com.aki.tasktimer.domain.PaymentSummary
 import com.aki.tasktimer.domain.PaymentSummaryRules
+import com.aki.tasktimer.ui.theme.Accent
 import com.aki.tasktimer.ui.theme.InkVariant
 import com.aki.tasktimer.ui.theme.Mono
 import com.aki.tasktimer.ui.theme.MonoLabel
@@ -76,10 +81,12 @@ import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.OutlineFaint
 import com.aki.tasktimer.ui.theme.Warn
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.sin
@@ -119,7 +126,14 @@ internal fun yen(n: Int): String = (if (n < 0) "−" else "") + "¥" + String.fo
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modifier, kozeniShown: Int? = null) {
+fun PaymentPanel(
+    state: PaymentPanelState,
+    now: Long,
+    modifier: Modifier = Modifier,
+    kozeniShown: Int? = null,
+    onSavePlans: (Map<Int, Int?>) -> Unit = {},
+    loadEvents: suspend () -> Map<Int, List<CalendarEvent>> = { emptyMap() },
+) {
     val cached = state.data
     if (cached == null) {
         // 一度も取れていない（合言葉が未設定、通信が無い）。空の枠で場所を取らず、ひと言だけ出す。
@@ -128,6 +142,9 @@ fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modif
     }
     val s = cached.summary
     var sheetOpen by remember { mutableStateOf(false) }
+    var planOpen by remember { mutableStateOf(false) }
+    val todayDay = s.today.takeLast(2).toIntOrNull() ?: 0
+    val plannedToday = s.plans[todayDay]
 
     // 枠の2倍を超えたときだけ、一度揺らす（ADR 0003：揺れはこの1回だけ残す）。
     val shake = remember { Animatable(0f) }
@@ -155,7 +172,7 @@ fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modif
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(160.dp)) {
-                Ring(s)
+                Ring(s, plannedToday = plannedToday)
                 Text(
                     text = "1日の枠 ${yen(s.waku)}",
                     color = Dim,
@@ -166,7 +183,13 @@ fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modif
                 Legend(s)
             }
             Spacer(Modifier.width(10.dp))
-            Kozeni(s, shown = kozeniShown, modifier = Modifier.padding(top = 10.dp))
+            Kozeni(
+                s,
+                shown = kozeniShown,
+                plannedToday = plannedToday,
+                onOpenPlan = { planOpen = true },
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
         LastPayment(s, staleAt = if (state.stale) cached.fetchedAt else null)
     }
@@ -180,10 +203,27 @@ fun PaymentPanel(state: PaymentPanelState, now: Long, modifier: Modifier = Modif
             PaymentSheet(s)
         }
     }
+
+    if (planOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { planOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF1C1C1C),
+        ) {
+            PlanSheet(
+                s = s,
+                loadEvents = loadEvents,
+                onSave = { changes ->
+                    onSavePlans(changes)
+                    planOpen = false
+                },
+            )
+        }
+    }
 }
 
 @Composable
-private fun Ring(s: PaymentSummary) {
+private fun Ring(s: PaymentSummary, plannedToday: Int? = null) {
     val portrait = ImageBitmap.imageResource(R.drawable.portrait_kitasato)
     val segments = remember(s) { PaymentSummaryRules.ringSegments(s) }
     val ticks = remember(s) { PaymentSummaryRules.ticks(s.waku, s.laps) }
@@ -239,10 +279,21 @@ private fun Ring(s: PaymentSummary) {
                     )
                 }
             }
+            // 今日が稼ぐ日なら、予定額の位置に印を付ける（決済確認 ADR 0019）。
+            if (plannedToday != null && plannedToday > 0 && s.waku > 0) {
+                val a = (plannedToday.toFloat() / s.waku * 2 * Math.PI - Math.PI / 2).toFloat()
+                fun q(rad: Float) = Offset(c.x + rad * cos(a), c.y + rad * sin(a))
+                drawLine(Accent, q(r - w / 2 - 3.dp.toPx()), q(r + w / 2 + 3.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            }
         }
         val left = s.left
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (left < 0) {
+            if (plannedToday != null) {
+                val diff = plannedToday - s.todaySpent
+                val over = diff < 0
+                Text(if (over) "予定を超えた" else "予定まで", color = OnInkMuted, fontSize = 10.sp, fontFamily = Mono)
+                Text(yen(kotlin.math.abs(diff)), color = if (over) Warn else Bright, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
+            } else if (left < 0) {
                 Text("超過", color = Warn, fontSize = 10.sp, fontFamily = Mono, letterSpacing = 2.sp)
                 Text(yen(-left), color = Warn, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
                 Text("枠の${String.format(Locale.JAPAN, "%.1f", s.laps)}倍", color = Warn.copy(alpha = 0.85f), fontSize = 9.sp, fontFamily = Mono)
@@ -289,7 +340,13 @@ private fun Legend(s: PaymentSummary) {
  * マイナスの見せ方は保留中なので、金額を橙で出すだけにする。
  */
 @Composable
-private fun Kozeni(s: PaymentSummary, shown: Int?, modifier: Modifier = Modifier) {
+private fun Kozeni(
+    s: PaymentSummary,
+    shown: Int?,
+    plannedToday: Int?,
+    onOpenPlan: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val v = shown ?: s.kozeni
     Column(modifier = modifier) {
         Text("小銭", color = Bright, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -300,6 +357,45 @@ private fun Kozeni(s: PaymentSummary, shown: Int?, modifier: Modifier = Modifier
             fontFamily = Mono,
             fontWeight = FontWeight.Bold,
         )
+        // 小銭がマイナスのときだけ：ゼロに戻るまでの日数と、稼ぐ日を決める入口（ADR 0019）。
+        if (v < 0) {
+            val days = s.repayDaysLeft
+            if (days != null && days > 0) {
+                Row {
+                    Text("あと", color = OnInkMuted, fontSize = 12.sp, fontFamily = Mono, modifier = Modifier.alignByBaseline())
+                    Text(
+                        "${days}日",
+                        color = Bright,
+                        fontSize = 22.sp,
+                        fontFamily = Mono,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 1.dp).alignByBaseline(),
+                    )
+                    Text("で返済", color = OnInkMuted, fontSize = 12.sp, fontFamily = Mono, modifier = Modifier.alignByBaseline())
+                }
+            }
+            if (plannedToday != null && s.todaySpent > plannedToday) {
+                Text(
+                    "今日 予定より ${yen(s.todaySpent - plannedToday)} 多い",
+                    color = Warn,
+                    fontSize = 12.sp,
+                    fontFamily = Mono,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Text(
+                "稼ぐ日を決める ›",
+                color = Accent,
+                fontSize = 12.sp,
+                fontFamily = Mono,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .border(1.dp, Accent, RoundedCornerShape(20.dp))
+                    .clickable { onOpenPlan() }
+                    .padding(horizontal = 11.dp, vertical = 5.dp),
+            )
+        }
     }
 }
 
@@ -318,6 +414,209 @@ private fun LastPayment(s: PaymentSummary, staleAt: Long?) {
         Spacer(Modifier.width(10.dp))
         // 店名は切らずに折り返す（ADR 0003）。
         Text(last.merchant + at, color = OnInkMuted, fontSize = 12.sp)
+    }
+}
+
+private val WEEKDAY_JA = listOf("月", "火", "水", "木", "金", "土", "日")
+private fun weekdayJa(year: Int, month: Int, day: Int): String =
+    WEEKDAY_JA[LocalDate.of(year, month, day).dayOfWeek.value - 1]
+
+/**
+ * 稼ぐ日を決めるシート（決済確認 ADR 0019）。明細のシートとは別に開く。
+ * 今日から月末までの日を横に並べ、押した日を「その日はこの額で過ごす」予定にする。
+ * 予定は端末に持たず、閉じるときに変わった日だけを Worker へ送る。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanSheet(
+    s: PaymentSummary,
+    loadEvents: suspend () -> Map<Int, List<CalendarEvent>>,
+    onSave: (Map<Int, Int?>) -> Unit,
+) {
+    val year = s.today.take(4).toIntOrNull() ?: 2026
+    val month = s.today.substring(5, 7).toIntOrNull() ?: 12
+    val today = s.today.takeLast(2).toIntOrNull() ?: 1
+    val original = remember(s) { s.plans.filterKeys { it >= today } }
+    var draft by remember(s) { mutableStateOf(original) }
+    var sel by remember(s) { mutableStateOf<Int?>(null) }
+    var events by remember { mutableStateOf<Map<Int, List<CalendarEvent>>>(emptyMap()) }
+    LaunchedEffect(Unit) {
+        events = runCatching { loadEvents() }.getOrDefault(emptyMap())
+    }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 18.dp)) {
+        Text("稼ぐ日を決める", color = OnInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val axisWidth = 22.dp
+            val colWidth = (maxWidth - axisWidth - 3.dp * 6) / 7
+            Row {
+                // 時刻の軸（8〜24時。見本と同じ）
+                Box(Modifier.width(axisWidth).height(34.dp + 160.dp)) {
+                    listOf(8, 12, 16, 20).forEach { h ->
+                        val y = 34.dp + ((h - 8).toFloat() / 16f * 160f).dp
+                        Text(
+                            "$h", color = Color(0xFF666666), fontSize = 8.5.sp, fontFamily = Mono,
+                            modifier = Modifier.offset(y = y - 6.dp),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    for (d in today..s.daysInMonth) {
+                        val amount = draft[d]
+                        val on = amount != null
+                        Column(
+                            modifier = Modifier.width(colWidth).clickable {
+                                val cur = draft[d]
+                                if (cur != null && sel == d) {
+                                    draft = draft - d
+                                    sel = null
+                                } else {
+                                    sel = d
+                                    if (cur == null) draft = draft + (d to 1000)
+                                }
+                            },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth().height(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (on) Color(0xFF2F3A37) else Color(0xFF242424))
+                                    .then(if (on) Modifier.border(1.5.dp, Accent, RoundedCornerShape(9.dp)) else Modifier),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text("$d ${weekdayJa(year, month, d)}", color = OnInk, fontSize = 11.sp, fontFamily = Mono, maxLines = 1)
+                                Text(
+                                    if (on) yen(amount) else if (d == today) "今日" else " ",
+                                    color = if (on) Accent else OnInkMuted,
+                                    fontSize = 9.sp, fontFamily = Mono,
+                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth().height(160.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF1F1F1F)),
+                            ) {
+                                (events[d] ?: emptyList()).forEach { ev ->
+                                    val z = ZoneId.systemDefault()
+                                    val start = Instant.ofEpochMilli(ev.begin).atZone(z)
+                                    val end = Instant.ofEpochMilli(ev.end).atZone(z)
+                                    val startH = start.hour + start.minute / 60f
+                                    val endH = end.hour + end.minute / 60f
+                                    val a = max(8f, minOf(24f, startH))
+                                    val b = max(a + 0.5f, minOf(24f, if (endH > startH) endH else startH + 1f))
+                                    if (b > 8f) {
+                                        val top = ((a - 8f) / 16f * 160f).dp
+                                        val h = max(11f, (b - a) / 16f * 160f).dp
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(horizontal = 2.dp)
+                                                .offset(y = top)
+                                                .fillMaxWidth().height(h)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(Color(0xFF3A3F44))
+                                                .padding(horizontal = 3.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(ev.title, color = Color(0xFFDDDDDD), fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val selDay = sel
+        val sv = selDay?.let { draft[it] }
+        if (selDay != null && sv != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth().padding(top = 10.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF242424))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "12/$selDay（${weekdayJa(year, month, selDay)}）の予定額",
+                    color = OnInk, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                )
+                StepButton("−") { draft = draft + (selDay to max(0, sv - 100)) }
+                Text(
+                    yen(sv), color = OnInk, fontSize = 16.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center, modifier = Modifier.width(74.dp),
+                )
+                StepButton("＋") { draft = draft + (selDay to minOf(s.waku - 100, sv + 100)) }
+            }
+        } else {
+            Text(
+                "日を押すと ¥1,000 の予定にします",
+                color = Color(0xFF777777), fontSize = 12.sp, fontFamily = Mono,
+                modifier = Modifier
+                    .fillMaxWidth().padding(top = 10.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFF242424))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            )
+        }
+
+        val plus = draft.values.sumOf { maxOf(0, s.waku - it) }
+        val after = s.kozeni + plus
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("${draft.size}日で +${yen(plus)}", color = Color(0xFFDDDDDD), fontSize = 11.sp, fontFamily = Mono)
+            Text(
+                if (after < 0) "あと ${yen(-after)}" else "¥0 に戻る（${yen(after)} 余る）",
+                color = if (after < 0) Warn else Accent,
+                fontSize = 11.sp, fontFamily = Mono,
+            )
+        }
+
+        val changes = remember(draft, original) {
+            (original.keys + draft.keys).mapNotNull { d ->
+                val old = original[d]
+                val new = draft[d]
+                if (old != new) d to new else null
+            }.toMap()
+        }
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .fillMaxWidth(0.62f)
+                .align(Alignment.End)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Accent)
+                .clickable { onSave(changes) }
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("これで決める", color = Color.Black, fontSize = 14.sp, fontFamily = Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        }
+    }
+}
+
+@Composable
+private fun StepButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF333333))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = OnInk, fontSize = 16.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
     }
 }
 
