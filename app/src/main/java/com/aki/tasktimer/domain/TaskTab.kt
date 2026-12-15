@@ -56,6 +56,7 @@ val DEFAULT_PJ_STYLE = PjStyle(Tag.FOR_MYSELF, 0xFFC9C9C9)
  * @param calendar 締切つきのタスク
  * @param done 完了にしたタスクの ID。ここにあるものは出さない
  * @param lastUsedAt タスク名 → 最後に使った時刻。PJ の中は長く手をつけていない順（使ったことが無いものが先）
+ * @param pjOrder 並べ替えた PJ の順（端末の中だけで覚える）。ここにある PJ がこの順で先に、無い PJ（新しく増えたもの）はそのあとに今までの順で並ぶ
  */
 fun buildTaskSections(
     files: List<TaskItem>,
@@ -63,6 +64,7 @@ fun buildTaskSections(
     styles: Map<String, PjStyle>,
     done: Set<String>,
     lastUsedAt: Map<String, Long>,
+    pjOrder: List<String> = emptyList(),
 ): List<TaskSection> {
     fun style(pj: String) = styles[pj] ?: DEFAULT_PJ_STYLE
     val sections = mutableListOf<TaskSection>()
@@ -73,9 +75,11 @@ fun buildTaskSections(
     }
 
     val open = files.filter { it.id !in done }
-    val pjOrder = open.map { it.pj }.distinct()
-        .sortedBy { if (it == KNOWLEDGE_BASE_PJ) 0 else 1 }
-    for (pj in pjOrder) {
+    val pjs = applyOrder(
+        open.map { it.pj }.distinct().sortedBy { if (it == KNOWLEDGE_BASE_PJ) 0 else 1 },
+        pjOrder,
+    )
+    for (pj in pjs) {
         val items = open.filter { it.pj == pj }
             .withIndex()
             .sortedWith(compareBy({ lastUsedAt[it.value.name] ?: Long.MIN_VALUE }, { it.index }))
@@ -84,6 +88,21 @@ fun buildTaskSections(
         sections += TaskSection(pj, s.color, s.tag, items)
     }
     return sections
+}
+
+/** 並べ替えた順を当てる。順に載っているものが先（その順）、載っていないものは後ろに元の順のまま。 */
+fun applyOrder(names: List<String>, order: List<String>): List<String> {
+    if (order.isEmpty()) return names
+    val rank = order.withIndex().associate { it.value to it.index }
+    val (known, rest) = names.partition { it in rank }
+    return known.sortedBy { rank.getValue(it) } + rest
+}
+
+/** [index] 番目を [delta] だけ動かした並び。端を越えるときは null。 */
+fun moveInOrder(ids: List<String>, index: Int, delta: Int): List<String>? {
+    val to = index + delta
+    if (index !in ids.indices || to !in ids.indices) return null
+    return ids.toMutableList().apply { add(to, removeAt(index)) }
 }
 
 /** 札の色。カレンダーの札は題名の [ ] の PJ の色。 */

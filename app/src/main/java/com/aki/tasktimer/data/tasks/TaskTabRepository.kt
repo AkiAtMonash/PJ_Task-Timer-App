@@ -102,6 +102,16 @@ class TaskTabRepository(
         }
     }
 
+    /** 並べ替えた PJ の順（端末の中だけで覚える）。 */
+    suspend fun pjOrder(): List<String> =
+        store.data.first()[KEY_PJ_ORDER]?.let { raw ->
+            runCatching { JSONArray(raw).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrNull()
+        } ?: emptyList()
+
+    suspend fun setPjOrder(pjs: List<String>) {
+        store.edit { it[KEY_PJ_ORDER] = JSONArray(pjs).toString() }
+    }
+
     /** いま計測中のタスクがタスクタブから始めたものなら、それ。評価画面の「このタスクは完了」に使う。 */
     suspend fun runningTask(): RunningTask? =
         store.data.first()[KEY_RUNNING]?.let { runCatching { RunningTask.fromJson(JSONObject(it)) }.getOrNull() }
@@ -115,6 +125,7 @@ class TaskTabRepository(
         private val KEY_DONE = stringSetPreferencesKey("done_ids")
         private val KEY_PENDING = stringSetPreferencesKey("pending_done")
         private val KEY_RUNNING = stringPreferencesKey("running_task")
+        private val KEY_PJ_ORDER = stringPreferencesKey("pj_order")
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
         fun parse(json: JSONObject): TaskList {

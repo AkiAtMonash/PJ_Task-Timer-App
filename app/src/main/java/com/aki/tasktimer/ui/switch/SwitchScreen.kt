@@ -1,5 +1,31 @@
 package com.aki.tasktimer.ui.switch
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import android.content.res.Configuration
 import android.widget.Toast
 import android.Manifest
@@ -69,6 +95,7 @@ import com.aki.tasktimer.data.calendar.loadDaySchedule
 import com.aki.tasktimer.data.calendar.loadCalendarTasks
 import com.aki.tasktimer.data.tasks.RunningTask
 import com.aki.tasktimer.domain.TaskItem
+import com.aki.tasktimer.domain.TaskSection
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
@@ -109,7 +136,9 @@ import com.aki.tasktimer.ui.theme.Ink
 import com.aki.tasktimer.ui.theme.Mono
 import com.aki.tasktimer.ui.theme.MonoLabel
 import com.aki.tasktimer.ui.theme.displayStyle
+import com.aki.tasktimer.ui.theme.OnAccent
 import com.aki.tasktimer.ui.theme.OnInk
+import com.aki.tasktimer.ui.theme.OnAccent
 import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.Warn
 import com.aki.tasktimer.ui.theme.color
@@ -153,6 +182,8 @@ fun SwitchScreen(
                 override suspend fun setRunningTask(task: RunningTask?) = repo.setRunningTask(task)
                 override suspend fun markDone(task: RunningTask) = repo.markDone(task)
                 override suspend fun flushDone() = repo.flushDone()
+                override suspend fun pjOrder() = repo.pjOrder()
+                override suspend fun setPjOrder(pjs: List<String>) = repo.setPjOrder(pjs)
             },
         )
     }
@@ -456,6 +487,7 @@ private fun CandidatesStep(state: SwitchUiState, viewModel: SwitchViewModel) {
             task = task,
             color = Color(task.color(state.taskStyles)),
             onOpen = { keyboard?.hide(); viewModel.openPeek() },
+            onComplete = viewModel::completePeek,
             onDismiss = viewModel::closePeek,
         )
     }
@@ -824,19 +856,64 @@ private fun CandidateTabs(selected: CandidateTab, onSelect: (CandidateTab) -> Un
     }
 }
 
-/** タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。 */
+/**
+ * タスクタブ。1 列の札。PJ ごとに 3 件まで見せ、残りは「ほか N 件」で開く。縦に収まらなければ縦に送れる。
+ * 大きめの PJ 見出し（≡）を押しながら上下にドラッグすると、そのまま PJ ごと並べ替えられる（カレンダー欄は先頭固定）。
+ */
 @Composable
 private fun TaskTabView(
     state: SwitchUiState,
     onSelect: (TaskItem) -> Unit,
     onExpand: (String) -> Unit,
     onPeek: (TaskItem) -> Unit,
+    onMovePj: (String, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val styles = state.taskStyles
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+
+    val calendarSections = state.taskSections.filter { it.isCalendar }
+    val pjSections = state.taskSections.filterNot { it.isCalendar }
+
+    var draggingPj by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val sectionBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    val latestPjSections by rememberUpdatedState(pjSections)
+    val latestOnMovePj by rememberUpdatedState(onMovePj)
+
+    val pjGap = 12.dp
+    val pjGapPx = with(density) { pjGap.toPx() }
+    val headerHalfPx = with(density) { 19.dp.toPx() }
+
+    fun computeTarget(list: List<TaskSection>, fromIdx: Int, offsetY: Float): Int {
+        if (fromIdx !in list.indices) return -1
+        val (fromTop, _) = sectionBounds[list[fromIdx].title] ?: return fromIdx
+        val dragHeaderMid = fromTop + headerHalfPx + offsetY
+        var to = fromIdx
+        while (to > 0) {
+            val (t, h) = sectionBounds[list[to - 1].title] ?: break
+            if (dragHeaderMid < t + h * 0.5f) to-- else break
+        }
+        while (to < list.lastIndex) {
+            val (t, h) = sectionBounds[list[to + 1].title] ?: break
+            if (dragHeaderMid > t + h * 0.5f) to++ else break
+        }
+        return to
+    }
+
+    val fromIndex = pjSections.indexOfFirst { it.title == draggingPj }
+    val toIndex = if (fromIndex < 0) -1 else computeTarget(pjSections, fromIndex, dragOffsetY)
+    val draggedSpan = if (fromIndex >= 0) {
+        (sectionBounds[pjSections[fromIndex].title]?.second ?: 0f) + pjGapPx
+    } else {
+        0f
+    }
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(pjGap),
+        modifier = modifier.verticalScroll(scrollState, enabled = draggingPj == null),
     ) {
         if (state.taskSections.isEmpty()) {
             Text(
@@ -845,52 +922,206 @@ private fun TaskTabView(
                 fontSize = 12.sp,
             )
         }
-        state.taskSections.forEach { section ->
+        calendarSections.forEach { section ->
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)) {
-                    if (!section.isCalendar) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(Color(section.color)),
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                    }
                     Text(text = section.title, color = OnInkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
-                val expanded = section.isCalendar || section.title in state.expandedPjs ||
-                    section.items.size <= TASKS_SHOWN_PER_PJ
-                val shown = if (expanded) section.items else section.items.take(TASKS_SHOWN_PER_PJ)
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    shown.forEach { item ->
-                        TaskRow(
-                            item = item,
-                            color = Color(item.color(styles)),
-                            selected = state.draft.task?.id == item.id,
-                            onClick = { onSelect(item) },
-                            onLongClick = { onPeek(item) },
+                TaskSectionItems(
+                    section = section,
+                    state = state,
+                    styles = styles,
+                    onSelect = onSelect,
+                    onExpand = onExpand,
+                    onPeek = onPeek,
+                )
+            }
+        }
+        if (pjSections.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(pjGap)) {
+                pjSections.forEachIndexed { index, section ->
+                    key(section.title) {
+                        val isDragged = index == fromIndex
+                        val shift = when {
+                            isDragged -> dragOffsetY
+                            fromIndex < 0 -> 0f
+                            fromIndex < toIndex && index in (fromIndex + 1)..toIndex -> -draggedSpan
+                            fromIndex > toIndex && index in toIndex until fromIndex -> draggedSpan
+                            else -> 0f
+                        }
+                        val animatedShift by animateFloatAsState(
+                            targetValue = shift,
+                            animationSpec = if (isDragged) snap() else tween(160),
+                            label = "pjShift",
                         )
-                    }
-                    if (!expanded) {
-                        Box(
-                            contentAlignment = Alignment.CenterStart,
+                        Column(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.5.dp, InkVariant, RoundedCornerShape(12.dp))
-                                .clickable { onExpand(section.title) }
-                                .height(30.dp)
-                                .padding(horizontal = 14.dp),
+                                .onGloballyPositioned { coords ->
+                                    if (draggingPj == null) {
+                                        sectionBounds[section.title] =
+                                            coords.positionInParent().y to coords.size.height.toFloat()
+                                    }
+                                }
+                                .zIndex(if (isDragged) 10f else 0f)
+                                .graphicsLayer {
+                                    translationY = animatedShift
+                                    if (isDragged) {
+                                        scaleX = 1.02f
+                                        scaleY = 1.02f
+                                        shadowElevation = 18f
+                                    }
+                                }
+                                .then(
+                                    if (isDragged) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xEB1F1F1F))
+                                            .border(1.5.dp, Color(0x29FFFFFF), RoundedCornerShape(14.dp))
+                                            .padding(4.dp)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
-                            Text(
-                                text = "ほか ${section.items.size - TASKS_SHOWN_PER_PJ} 件",
-                                color = Color(0xFFCCCCCC),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (isDragged) Color(0xFF2C2C2C) else Color(0xFF1F1F1F))
+                                    .padding(start = 10.dp, end = 4.dp),
+                            ) {
+                                // 左側（色丸・PJ名・件数）を 1 つの weight(1f) にまとめて、右端の ≡ を常に同じ位置に揃える。
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 7.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(section.color)),
+                                    )
+                                    Spacer(modifier = Modifier.width(9.dp))
+                                    Text(
+                                        text = section.title,
+                                        color = OnInk,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${section.items.size}",
+                                        color = OnInkMuted,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                                // ドラッグ判定は右端の ≡ ボタンだけ。見出し文字に触れてスクロールしても誤って動かないようにする。
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .width(44.dp)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isDragged) Color(0xFF3A3A3A) else Color(0xFF2A2A2A))
+                                        .pointerInput(section.title) {
+                                            detectVerticalDragGestures(
+                                                onDragStart = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    draggingPj = section.title
+                                                    dragOffsetY = 0f
+                                                },
+                                                onVerticalDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffsetY += dragAmount
+                                                },
+                                                onDragEnd = {
+                                                    val list = latestPjSections
+                                                    val f = list.indexOfFirst { it.title == section.title }
+                                                    val t = computeTarget(list, f, dragOffsetY)
+                                                    draggingPj = null
+                                                    dragOffsetY = 0f
+                                                    if (f >= 0 && t >= 0 && t != f) {
+                                                        latestOnMovePj(section.title, t - f)
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    draggingPj = null
+                                                    dragOffsetY = 0f
+                                                },
+                                            )
+                                        },
+                                ) {
+                                    Text(
+                                        text = "≡",
+                                        color = if (isDragged) OnInk else OnInkMuted,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            TaskSectionItems(
+                                section = section,
+                                state = state,
+                                styles = styles,
+                                onSelect = onSelect,
+                                onExpand = onExpand,
+                                onPeek = onPeek,
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskSectionItems(
+    section: TaskSection,
+    state: SwitchUiState,
+    styles: Map<String, com.aki.tasktimer.domain.PjStyle>,
+    onSelect: (TaskItem) -> Unit,
+    onExpand: (String) -> Unit,
+    onPeek: (TaskItem) -> Unit,
+) {
+    val expanded = section.isCalendar || section.title in state.expandedPjs ||
+        section.items.size <= TASKS_SHOWN_PER_PJ
+    val shown = if (expanded) section.items else section.items.take(TASKS_SHOWN_PER_PJ)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        shown.forEach { item ->
+            TaskRow(
+                item = item,
+                color = Color(item.color(styles)),
+                selected = state.draft.task?.id == item.id,
+                onClick = { onSelect(item) },
+                onLongClick = { onPeek(item) },
+            )
+        }
+        if (!expanded) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.5.dp, InkVariant, RoundedCornerShape(12.dp))
+                    .clickable { onExpand(section.title) }
+                    .height(30.dp)
+                    .padding(horizontal = 14.dp),
+            ) {
+                Text(
+                    text = "ほか ${section.items.size - TASKS_SHOWN_PER_PJ} 件",
+                    color = Color(0xFFCCCCCC),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
             }
         }
     }
@@ -1022,6 +1253,7 @@ private fun CandidatePager(
                 onSelect = { task -> keyboard?.hide(); viewModel.selectTask(task) },
                 onExpand = viewModel::expandPj,
                 onPeek = viewModel::peek,
+                onMovePj = viewModel::movePj,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -1031,10 +1263,37 @@ private fun CandidatePager(
 }
 
 /**
- * タスクの札を長押ししたときの中身の表示。中身をもう一度押すと始める画面へ、外側を押すと閉じる。
+ * タスクの札を長押ししたときの中身の表示。
+ * カードをタップすると始める画面へ、右へスワイプするとその場で完了、外側を押すと閉じる。
  */
 @Composable
-private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun TaskPeekDialog(
+    task: TaskItem,
+    color: Color,
+    onOpen: () -> Unit,
+    onComplete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val thresholdPx = with(density) { 110.dp.toPx() }
+    val flyOutPx = with(density) { 440.dp.toPx() }
+    val offsetX = remember(task.id) { Animatable(0f) }
+    var flyingOut by remember(task.id) { mutableStateOf(false) }
+    var wasReady by remember(task.id) { mutableStateOf(false) }
+
+    val rawX = offsetX.value
+    // 左方向には強めの抵抗をかけ、右方向だけが完了アクションであることを身体で感じられるようにする。
+    val displayX = if (rawX < 0f) rawX * 0.16f else rawX
+    val progress = (rawX / thresholdPx).coerceIn(0f, 1f)
+    val ready = rawX >= thresholdPx
+    val cardAlpha by animateFloatAsState(
+        targetValue = if (flyingOut) 0f else 1f,
+        animationSpec = tween(200),
+        label = "peekCardAlpha",
+    )
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1055,50 +1314,180 @@ private fun TaskPeekDialog(task: TaskItem, color: Color, onOpen: () -> Unit, onD
                 task.meta.takeIf { it.isNotBlank() },
                 task.id.takeIf { task.kind == TaskKind.FILE },
             ).joinToString(" · ")
+
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF1F1F1F))
-                    .clickable(onClick = onOpen),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(color)
-                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                        .graphicsLayer {
+                            translationX = displayX
+                            rotationZ = (displayX / density.density * 0.042f).coerceIn(-3f, 14f)
+                            alpha = cardAlpha
+                        }
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFF1F1F1F))
+                        .pointerInput(task.id) {
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { _, dragAmount ->
+                                    if (flyingOut) return@detectHorizontalDragGestures
+                                    val next = offsetX.value + dragAmount
+                                    val nowReady = next >= thresholdPx
+                                    if (nowReady && !wasReady) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    wasReady = nowReady
+                                    scope.launch { offsetX.snapTo(next) }
+                                },
+                                onDragEnd = {
+                                    if (flyingOut) return@detectHorizontalDragGestures
+                                    if (offsetX.value >= thresholdPx) {
+                                        flyingOut = true
+                                        scope.launch {
+                                            offsetX.animateTo(
+                                                targetValue = flyOutPx,
+                                                animationSpec = tween(210, easing = FastOutLinearInEasing),
+                                            )
+                                            onComplete()
+                                        }
+                                    } else {
+                                        wasReady = false
+                                        scope.launch {
+                                            offsetX.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (flyingOut) return@detectHorizontalDragGestures
+                                    wasReady = false
+                                    scope.launch {
+                                        offsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        .clickable(enabled = !flyingOut, onClick = onOpen),
                 ) {
-                    Text(text = task.pj, color = Ink.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(color)
+                            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                    ) {
+                        Text(text = task.pj, color = Ink.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = task.name,
+                            color = Ink,
+                            fontSize = 18.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                     Text(
-                        text = task.name,
-                        color = Ink,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(top = 2.dp),
+                        text = task.body.ifBlank { "本文はありません" },
+                        color = Color(0xFFDDDDDD),
+                        fontSize = 13.sp,
+                        lineHeight = 21.sp,
+                        modifier = Modifier
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                     )
+                    if (foot.isNotBlank()) {
+                        Text(
+                            text = foot,
+                            color = OnInkMuted,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                 }
-                Text(
-                    text = task.body.ifBlank { "本文はありません" },
-                    color = Color(0xFFDDDDDD),
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp,
-                    modifier = Modifier
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                Spacer(modifier = Modifier.height(14.dp))
+                SwipeCompleteCapsule(
+                    progress = progress,
+                    ready = ready,
+                    alpha = cardAlpha,
                 )
-                if (foot.isNotBlank()) {
-                    Text(
-                        text = foot,
-                        color = OnInkMuted,
-                        fontSize = 10.5.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
-                    )
-                } else {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
             }
+        }
+    }
+}
+
+/** 詳細ポップアップの下に出す右スワイプ完了のカプセルゲージ（案 C）。 */
+@Composable
+private fun SwipeCompleteCapsule(progress: Float, ready: Boolean, alpha: Float) {
+    val scale by animateFloatAsState(
+        targetValue = if (ready) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "capsuleScale",
+    )
+    val shape = RoundedCornerShape(999.dp)
+    val contentColor = if (ready) OnAccent else OnInk.copy(alpha = 0.78f)
+    Box(
+        modifier = Modifier
+            .width(196.dp)
+            .height(36.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+            }
+            .clip(shape)
+            .background(Color(0xEB1C1C1C))
+            .border(1.5.dp, if (ready) Accent else OnInk.copy(alpha = 0.16f), shape),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(if (ready) 1f else progress)
+                .background(Accent.copy(alpha = if (ready) 1f else 0.26f)),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Canvas(modifier = Modifier.size(15.dp)) {
+                val path = Path().apply {
+                    moveTo(size.width * 0.22f, size.height * 0.52f)
+                    lineTo(size.width * 0.41f, size.height * 0.71f)
+                    lineTo(size.width * 0.78f, size.height * 0.32f)
+                }
+                drawPath(
+                    path = path,
+                    color = contentColor,
+                    style = Stroke(
+                        width = 2.2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (ready) "DONE" else "右スワイプで完了",
+                color = contentColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.5.sp,
+            )
         }
     }
 }

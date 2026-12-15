@@ -20,6 +20,7 @@ import com.aki.tasktimer.domain.PjStyle
 import com.aki.tasktimer.domain.TaskItem
 import com.aki.tasktimer.domain.TaskSection
 import com.aki.tasktimer.domain.buildTaskSections
+import com.aki.tasktimer.domain.moveInOrder
 import com.aki.tasktimer.domain.tag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +111,7 @@ class SwitchViewModel(
     private var taskList = TaskList(emptyList(), emptyMap())
     private var calendarTasks: List<TaskItem> = emptyList()
     private var doneIds: Set<String> = emptySet()
+    private var pjOrder: List<String> = emptyList()
     private var presetsLastUsed: Map<String, Long> = emptyMap()
     private var allPresets: List<TaskPreset> = emptyList()
 
@@ -149,6 +151,7 @@ class SwitchViewModel(
             val running = runCatching { source.runningTask() }.getOrNull()
             _uiState.update { it.copy(runningTask = running) }
             doneIds = runCatching { source.doneIds() }.getOrDefault(emptySet())
+            pjOrder = runCatching { source.pjOrder() }.getOrDefault(emptyList())
             taskList = runCatching { source.cached() }.getOrDefault(taskList)
             calendarTasks = runCatching { source.calendarTasks() }.getOrDefault(emptyList())
             rebuildTaskSections()
@@ -161,7 +164,7 @@ class SwitchViewModel(
     }
 
     private fun rebuildTaskSections() {
-        val sections = buildTaskSections(taskList.items, calendarTasks, taskList.styles, doneIds, presetsLastUsed)
+        val sections = buildTaskSections(taskList.items, calendarTasks, taskList.styles, doneIds, presetsLastUsed, pjOrder)
         _uiState.update { it.copy(taskSections = sections, taskStyles = taskList.styles) }
     }
 
@@ -178,6 +181,33 @@ class SwitchViewModel(
         val task = _uiState.value.peekTask ?: return
         _uiState.update { it.copy(peekTask = null) }
         selectTask(task)
+    }
+
+    /** 中身の表示から「完了」を押したとき。その場で完了にして一覧から消し、表示を閉じる。 */
+    fun completePeek() {
+        val task = _uiState.value.peekTask ?: return
+        doneIds = doneIds + task.id
+        _uiState.update {
+            it.copy(
+                peekTask = null,
+                draft = if (it.draft.task?.id == task.id) it.draft.copy(task = null) else it.draft,
+            )
+        }
+        rebuildTaskSections()
+        val source = taskTab ?: return
+        viewModelScope.launch {
+            runCatching { source.markDone(RunningTask(task.id, task.kind, task.name)) }
+        }
+    }
+
+    /** PJ を [delta] ぶん上下へ動かす。カレンダー欄は先頭固定で動かさない。順は端末に覚えさせる。 */
+    fun movePj(pj: String, delta: Int) {
+        val pjs = _uiState.value.taskSections.filterNot { it.isCalendar }.map { it.title }
+        val moved = moveInOrder(pjs, pjs.indexOf(pj), delta) ?: return
+        pjOrder = moved
+        rebuildTaskSections()
+        val source = taskTab ?: return
+        viewModelScope.launch { runCatching { source.setPjOrder(moved) } }
     }
 
     fun setCompleteTask(complete: Boolean) = _uiState.update { it.copy(completeTask = complete) }
@@ -406,4 +436,6 @@ interface TaskTabSource {
     suspend fun setRunningTask(task: RunningTask?)
     suspend fun markDone(task: RunningTask)
     suspend fun flushDone()
+    suspend fun pjOrder(): List<String> = emptyList()
+    suspend fun setPjOrder(pjs: List<String>) {}
 }
