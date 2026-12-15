@@ -1277,7 +1277,7 @@ private fun TaskPeekDialog(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val thresholdPx = with(density) { 110.dp.toPx() }
+    val thresholdPx = with(density) { 72.dp.toPx() }
     val flyOutPx = with(density) { 440.dp.toPx() }
     val offsetX = remember(task.id) { Animatable(0f) }
     var flyingOut by remember(task.id) { mutableStateOf(false) }
