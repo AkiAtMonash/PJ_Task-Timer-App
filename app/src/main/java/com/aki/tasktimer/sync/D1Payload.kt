@@ -33,7 +33,10 @@ object D1Payload {
 
     fun toUtc(millis: Long): String = UTC_FORMAT.format(Instant.ofEpochMilli(millis))
 
-    /** 開始時：「進行中」の 1 行。 */
+    /**
+     * 開始時と延長時：「進行中」の 1 行。planned_min は延長込みの予定時間（分）。
+     * ホーム画面のウィジェットが Worker の GET /timelogs/current で読み、残り時間を出す。
+     */
     fun runningRow(session: Session): JSONObject =
         JSONObject()
             .put("id", rowId(session.startedAt))
@@ -45,6 +48,7 @@ object D1Payload {
             .put("eval", JSONObject.NULL)
             .put("goal", session.goal.ifBlank { null } ?: JSONObject.NULL)
             .put("memo", JSONObject.NULL)
+            .put("planned_min", session.totalPlannedMinutes)
 
     /**
      * 終了時：日境界で切った区間ごとに「完了」の行。日をまたがなければ 1 行。
@@ -67,6 +71,7 @@ object D1Payload {
             .put("eval", session.rating?.let { NotionPayload.ratingName(it) } ?: JSONObject.NULL)
             .put("goal", session.goal.ifBlank { null } ?: JSONObject.NULL)
             .put("memo", session.ratingNote?.takeIf { it.isNotBlank() } ?: EMPTY_MEMO)
+            .put("planned_min", session.totalPlannedMinutes)
 
     fun body(rows: List<JSONObject>): JSONObject =
         JSONObject().put("rows", JSONArray().also { arr -> rows.forEach { arr.put(it) } })

@@ -182,12 +182,12 @@ abstract class SessionDao {
      * elapsedAtExtension をここで計算しているのは、トランザクション内で読んだ
      * startedAt と必ず同じ行から導出するため。呼び出し側で計算すると値がずれうる。
      *
-     * Notion には何も送らない。延長してもタスクは終わっていないので、ページは「進行中」のまま。
+     * enqueueSync なら「進行中」の行を送り直す（予定時間が変わったことをウィジェットに伝えるため）。
      *
      * @return 更新後のセッション（新しい期限を組み立てるのに使う）
      */
     @Transaction
-    open suspend fun extendRunning(minutes: Int, now: Long): SessionEntity {
+    open suspend fun extendRunning(minutes: Int, now: Long, enqueueSync: Boolean = false): SessionEntity {
         require(minutes > 0) { "延長は 1 分以上でなければなりません: $minutes" }
         val running = checkNotNull(getRunning()) { "進行中のセッションがありません" }
         insertExtension(
@@ -200,6 +200,7 @@ abstract class SessionDao {
         )
         val updated = running.copy(totalPlannedMinutes = running.totalPlannedMinutes + minutes)
         update(updated)
+        if (enqueueSync) enqueueCreate(running.id, now)
         return updated
     }
 

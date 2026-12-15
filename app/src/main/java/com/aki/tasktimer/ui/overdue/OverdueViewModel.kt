@@ -79,7 +79,7 @@ class OverdueViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
             runCatching {
-                // Repository が新しい期限を予約し直す。延長は Notion には送らない。
+                // Repository が新しい期限を予約し直し、延長後の予定時間を D1 へ送り直す。
                 sessionRepository.addExtension(minutes, System.currentTimeMillis())
                 presetRepository.recordExtensionUse(minutes)
             }.onSuccess {

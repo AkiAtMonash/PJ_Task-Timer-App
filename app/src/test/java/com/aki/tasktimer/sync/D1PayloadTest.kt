@@ -78,4 +78,12 @@ class D1PayloadTest {
         val body = D1Payload.body(listOf(JSONObject().put("id", "tasktimer/1")))
         assertEquals(1, body.getJSONArray("rows").length())
     }
+
+    @Test
+    fun rowsCarryThePlannedMinutesIncludingExtensions() {
+        val s = session(at(2026, 12, 8, 9, 29), null).copy(totalPlannedMinutes = 80)
+        assertEquals(80, D1Payload.runningRow(s).getInt("planned_min"))
+        val done = s.copy(endedAt = at(2026, 12, 8, 10, 30), status = SessionStatus.DONE)
+        assertEquals(80, D1Payload.finishedRows(done, TOKYO)[0].getInt("planned_min"))
+    }
 }

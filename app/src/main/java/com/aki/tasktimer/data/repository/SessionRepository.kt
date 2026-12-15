@@ -152,8 +152,10 @@ class SessionRepository(
      * @return 更新後のセッション
      */
     suspend fun addExtension(minutes: Int, now: Long): Session {
-        val session = sessionDao.extendRunning(minutes = minutes, now = now).toDomain()
+        val sync = isSyncEnabled()
+        val session = sessionDao.extendRunning(minutes = minutes, now = now, enqueueSync = sync).toDomain()
         scheduleQuietly(session.id, deadlineMillis(session.startedAt, session.totalPlannedMinutes))
+        if (sync) requestSyncQuietly()
         return session
     }
 
