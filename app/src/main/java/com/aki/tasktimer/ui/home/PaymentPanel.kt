@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -444,21 +445,28 @@ private fun PlanSheet(
         events = runCatching { loadEvents() }.getOrDefault(emptyMap())
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 18.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.88f)
+            .padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
+    ) {
         Text("稼ぐ日を決める", color = OnInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val axisWidth = 22.dp
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val axisWidth = 24.dp
             val colWidth = (maxWidth - axisWidth - 3.dp * 6) / 7
+            val headerHeight = 42.dp
+            val timelineHeight = maxHeight - headerHeight - 3.dp
             Row {
                 // 時刻の軸（8〜24時。見本と同じ）
-                Box(Modifier.width(axisWidth).height(34.dp + 160.dp)) {
+                Box(Modifier.width(axisWidth).height(headerHeight + timelineHeight)) {
                     listOf(8, 12, 16, 20).forEach { h ->
-                        val y = 34.dp + ((h - 8).toFloat() / 16f * 160f).dp
+                        val y = headerHeight + ((h - 8).toFloat() / 16f * timelineHeight.value).dp
                         Text(
-                            "$h", color = Color(0xFF666666), fontSize = 8.5.sp, fontFamily = Mono,
-                            modifier = Modifier.offset(y = y - 6.dp),
+                            "$h", color = Color(0xFF777777), fontSize = 10.sp, fontFamily = Mono,
+                            modifier = Modifier.offset(y = y - 7.dp),
                         )
                     }
                 }
@@ -483,18 +491,22 @@ private fun PlanSheet(
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth().height(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
+                                    .fillMaxWidth().height(headerHeight)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(if (on) Color(0xFF2F3A37) else Color(0xFF242424))
-                                    .then(if (on) Modifier.border(1.5.dp, Accent, RoundedCornerShape(9.dp)) else Modifier),
+                                    .then(if (on) Modifier.border(1.5.dp, Accent, RoundedCornerShape(10.dp)) else Modifier),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Text("$d ${weekdayJa(year, month, d)}", color = OnInk, fontSize = 11.sp, fontFamily = Mono, maxLines = 1)
+                                Text(
+                                    "$d ${weekdayJa(year, month, d)}",
+                                    color = OnInk, fontSize = 12.sp, fontFamily = Mono,
+                                    fontWeight = FontWeight.Bold, maxLines = 1,
+                                )
                                 Text(
                                     if (on) yen(amount) else if (d == today) "今日" else " ",
                                     color = if (on) Accent else OnInkMuted,
-                                    fontSize = 9.sp, fontFamily = Mono,
+                                    fontSize = 10.sp, fontFamily = Mono,
                                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1,
                                 )
@@ -502,7 +514,7 @@ private fun PlanSheet(
                             Spacer(Modifier.height(3.dp))
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth().height(160.dp)
+                                    .fillMaxWidth().height(timelineHeight)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFF1F1F1F)),
                             ) {
@@ -515,8 +527,8 @@ private fun PlanSheet(
                                     val a = max(8f, minOf(24f, startH))
                                     val b = max(a + 0.5f, minOf(24f, if (endH > startH) endH else startH + 1f))
                                     if (b > 8f) {
-                                        val top = ((a - 8f) / 16f * 160f).dp
-                                        val h = max(11f, (b - a) / 16f * 160f).dp
+                                        val top = ((a - 8f) / 16f * timelineHeight.value).dp
+                                        val h = max(18f, (b - a) / 16f * timelineHeight.value).dp
                                         Box(
                                             modifier = Modifier
                                                 .padding(horizontal = 2.dp)
@@ -524,9 +536,16 @@ private fun PlanSheet(
                                                 .fillMaxWidth().height(h)
                                                 .clip(RoundedCornerShape(5.dp))
                                                 .background(Color(0xFF3A3F44))
-                                                .padding(horizontal = 3.dp, vertical = 2.dp),
+                                                .padding(horizontal = 3.dp, vertical = 3.dp),
                                         ) {
-                                            Text(ev.title, color = Color(0xFFDDDDDD), fontSize = 8.sp, lineHeight = 9.sp, maxLines = 1)
+                                            Text(
+                                                ev.title,
+                                                color = Color(0xFFE6E6E6),
+                                                fontSize = 10.sp,
+                                                lineHeight = 12.sp,
+                                                maxLines = 4,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
                                         }
                                     }
                                 }
