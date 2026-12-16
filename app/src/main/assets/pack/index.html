@@ -54,8 +54,8 @@
   .rar.sm .crown{font-size:12px}
   .rar.sm{height:14px;gap:2px}
   .glass{background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.8);border-radius:18px;box-shadow:0 4px 16px rgba(80,100,140,.1)}
-  .chips{display:flex;gap:6px}
-  .chip{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:800;padding:4px 10px 4px 8px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.9);box-shadow:0 1px 4px rgba(80,100,140,.1)}
+  .chips{display:flex;flex-wrap:wrap;gap:4px 5px;min-width:0}
+  .chip{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:3px 8px 3px 7px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.9);box-shadow:0 1px 4px rgba(80,100,140,.1)}
   .navbar{display:flex;justify-content:space-around;padding:8px 30px 22px;background:rgba(255,255,255,.7);backdrop-filter:blur(8px);border-top:1px solid rgba(255,255,255,.9)}
   .navbar button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--sub);gap:2px;width:70px;position:relative}
   .navbar button.on{color:var(--cy2);font-weight:800}
@@ -71,7 +71,8 @@
     background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 45%,rgba(180,240,255,.35) 50%,transparent 62%);background-size:250% 100%;animation:sheen 2.4s ease-in-out infinite;mix-blend-mode:screen}
   @keyframes sheen{0%{background-position:120% 0}100%{background-position:-120% 0}}
 
-  .home-top{display:flex;justify-content:space-between;align-items:center;padding:6px 18px 0}
+  .home-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;padding:6px 18px 0}
+  .home-top>b{flex:none}
   .lv{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--sub)}
   .lv b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#ffd36b,#ff9e4a);color:#fff;font-size:12px;box-shadow:0 2px 6px rgba(255,150,60,.35)}
   .pack-area{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
@@ -288,7 +289,9 @@ const ownedIn = pid => SETCARDS[pid].filter(c=>state.own[c.no]).length;
 const $ = s => document.querySelector(s), view = $("#view"), screenEl = $("#screen");
 const TIERNAME = {A:"並・上",B:"レア・ガチ",C:"超ガチ以上"};
 const tierRate = (pid,t) => { const l=(SETCARDS[pid]||[]).filter(c=>TIER[c.r]===t); return l.length ? Math.round(l.filter(c=>state.own[c.no]).length/l.length*100)+"%" : "—"; };
-const chips = pid => `<div class="chips">${["A","B","C"].map(t=>`<div class="chip" title="${short(PROD[pid])}の${TIERNAME[t]}を集めた割合"><span class="cn">${TIERNAME[t]}</span>${tierRate(pid,t)}</div>`).join("")}</div>`;
+const RARORDER = ["並","上","レア","ガチレア","超ガチレア","究極レア","バディレア"];
+const rarRate = (pid,r) => { const l=(SETCARDS[pid]||[]).filter(c=>c.r===r); return l.length ? Math.round(l.filter(c=>state.own[c.no]).length/l.length*100)+"%" : null; };
+const chips = pid => `<div class="chips">${RARORDER.map(r=>{ const rate=rarRate(pid,r); return rate==null?"":`<div class="chip"><span class="cn">${r}</span>${rate}</div>`; }).join("")}</div>`;
 const ICONS = {
   home:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg>`,
   dex:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8"/></svg>`};
