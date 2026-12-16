@@ -15,11 +15,18 @@ class CompletionFlowState {
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
+    /** 「タスクを終了する」を押した時刻。褒美パックの判定に使う（docs/07_REWARD_PACK.md §3）。 */
+    private val _finishPressedAt = MutableStateFlow<Long?>(null)
+    val finishPressedAt: StateFlow<Long?> = _finishPressedAt.asStateFlow()
+
     fun begin() {
+        // 画面の表示直後などに begin() が続けて呼ばれても、最初に押した時刻を残す。
+        if (!_active.value) _finishPressedAt.value = System.currentTimeMillis()
         _active.value = true
     }
 
     fun end() {
         _active.value = false
+        _finishPressedAt.value = null
     }
 }

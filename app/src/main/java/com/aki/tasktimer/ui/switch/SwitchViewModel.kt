@@ -8,12 +8,15 @@ import com.aki.tasktimer.data.model.Tag
 import com.aki.tasktimer.data.model.TaskPreset
 import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
+import com.aki.tasktimer.data.reward.RewardPackStore
 import com.aki.tasktimer.data.video.VideoStore
+import com.aki.tasktimer.di.CompletionFlowState
 import com.aki.tasktimer.domain.CandidateSections
 import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.FREQUENT_MIN_USES
 import com.aki.tasktimer.domain.RECENT_CANDIDATE_COUNT
 import com.aki.tasktimer.domain.buildCandidateSections
+import com.aki.tasktimer.domain.earnsPack
 import com.aki.tasktimer.data.tasks.RunningTask
 import com.aki.tasktimer.data.tasks.TaskList
 import com.aki.tasktimer.domain.PjStyle
@@ -106,6 +109,10 @@ class SwitchViewModel(
     private val loadSchedule: suspend () -> DaySchedule? = { null },
     /** タスクタブの一覧（最後に取れたもの → サーバーから取り直したもの）。 */
     private val taskTab: TaskTabSource? = null,
+    /** 終了ボタンを押した時刻を覚えておく。褒美パックの判定に使う。 */
+    private val completionFlow: CompletionFlowState = CompletionFlowState(),
+    /** 褒美パックの未開封の数の置き場。 */
+    private val rewardPackStore: RewardPackStore? = null,
 ) : ViewModel() {
 
     private var taskList = TaskList(emptyList(), emptyMap())
@@ -339,9 +346,16 @@ class SwitchViewModel(
         val tag = draft.tag ?: return
         val planned = draft.plannedMinutes ?: return
         val name = draft.name.trim()
+        // 「タスクを終了する」を押した瞬間の時刻。Flow が閉じる前に読んでおく。
+        val finishPressedAt = completionFlow.finishPressedAt.value
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
+            val previous = state.runningSession
+            val extensionCount = previous
+                ?.let { runCatching { sessionRepository.getExtensions(it.id).size }.getOrDefault(0) }
+                ?: 0
+            var earned = false
             runCatching {
                 val at = System.currentTimeMillis()
                 // 進行中があれば終了＋開始、無ければ単に開始。DAO が rating=null を吸収する。
@@ -363,7 +377,17 @@ class SwitchViewModel(
                     plannedMinutes = planned,
                     usedAt = at,
                 )
+                // 前のセッションを予定どおり終えていたら、褒美パックを 1 つ足す。
+                // 進行中のセッションが無かった回は対象外（docs/07_REWARD_PACK.md §3）。
+                earned = previous != null && finishPressedAt != null &&
+                    earnsPack(
+                        startedAt = previous.startedAt,
+                        plannedMinutes = previous.plannedMinutes,
+                        finishPressedAt = finishPressedAt,
+                        extensionCount = extensionCount,
+                    )
             }.onSuccess {
+                if (earned) runCatching { rewardPackStore?.addUnopened() }
                 taskTab?.let { source ->
                     runCatching {
                         val finished = state.runningTask

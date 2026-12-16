@@ -8,3 +8,10 @@ build/
 captures/
 .externalNativeBuild
 .cxx
+
+# 褒美パックのカード画像（公式の画像なので git に入れない）。
+# scripts/copy-pack-images.sh で Mac の見本からコピーする。
+app/src/main/assets/pack/back.jpg
+app/src/main/assets/pack/cov/
+app/src/main/assets/pack/pk/
+app/src/main/assets/pack/sets/

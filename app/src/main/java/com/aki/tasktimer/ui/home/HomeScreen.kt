@@ -1,6 +1,7 @@
 package com.aki.tasktimer.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.Manifest
 import android.content.res.Configuration
@@ -62,10 +65,12 @@ import com.aki.tasktimer.ui.component.GoalRow
 import com.aki.tasktimer.ui.component.PrimaryButton
 import com.aki.tasktimer.ui.component.TagChip
 import com.aki.tasktimer.ui.component.ratingSymbol
+import com.aki.tasktimer.ui.theme.Accent
 import com.aki.tasktimer.ui.theme.Ink
 import com.aki.tasktimer.ui.theme.InkVariant
 import com.aki.tasktimer.ui.theme.Mono
 import com.aki.tasktimer.ui.theme.MonoLabel
+import com.aki.tasktimer.ui.theme.OnAccent
 import com.aki.tasktimer.ui.theme.OnInk
 import com.aki.tasktimer.ui.theme.OnInkMuted
 import com.aki.tasktimer.ui.theme.Warn
@@ -81,6 +86,7 @@ import java.time.LocalDate
 fun HomeScreen(
     onStart: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenReward: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -123,6 +129,8 @@ fun HomeScreen(
     // 横画面の計測中は右側をタグの色で上から塗る（mockups/landscape-home.html の C 案、2026-10-16 Aki の選択）。
     val poster = session != null &&
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val unopenedPacks by app.container.rewardPackStore.observeUnopened()
+        .collectAsStateWithLifecycle(initialValue = 0)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -172,34 +180,47 @@ fun HomeScreen(
             }
         },
     ) { innerPadding ->
-        if (session != null && poster) {
-            RunningHomeLandscape(
-                session = session,
-                now = uiState.now,
-                onSwitch = onStart,
-                contentPadding = innerPadding,
-            )
-        } else if (session != null) {
-            val appContext = context.applicationContext
-            RunningHome(
-                session = session,
-                now = uiState.now,
-                payments = uiState.payments,
-                pile = viewModel.pile,
-                onSwitch = onStart,
-                onSavePlans = viewModel::savePlans,
-                loadMonthEvents = {
-                    val today = LocalDate.now()
-                    appContext.loadMonthPlanEvents(today.year, today.monthValue)
-                },
-                modifier = Modifier.padding(innerPadding),
-            )
-        } else {
-            IdleHome(
-                lastFinished = uiState.lastFinishedSession,
-                onStart = onStart,
-                modifier = Modifier.padding(innerPadding),
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (session != null && poster) {
+                RunningHomeLandscape(
+                    session = session,
+                    now = uiState.now,
+                    onSwitch = onStart,
+                    contentPadding = innerPadding,
+                )
+            } else if (session != null) {
+                val appContext = context.applicationContext
+                RunningHome(
+                    session = session,
+                    now = uiState.now,
+                    payments = uiState.payments,
+                    pile = viewModel.pile,
+                    onSwitch = onStart,
+                    onSavePlans = viewModel::savePlans,
+                    loadMonthEvents = {
+                        val today = LocalDate.now()
+                        appContext.loadMonthPlanEvents(today.year, today.monthValue)
+                    },
+                    modifier = Modifier.padding(innerPadding),
+                )
+            } else {
+                IdleHome(
+                    lastFinished = uiState.lastFinishedSession,
+                    onStart = onStart,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+            // 褒美パックの入口。ホームの右下に置き、未開封の数を出す。
+            if (!poster) {
+                RewardPackButton(
+                    unopened = unopenedPacks,
+                    onClick = onOpenReward,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(innerPadding)
+                        .padding(end = 16.dp, bottom = 16.dp),
+                )
+            }
         }
     }
 }
@@ -228,7 +249,7 @@ private fun RunningHome(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 88.dp),
     ) {
         TagChip(tag = session.tag)
 
@@ -447,7 +468,7 @@ private fun IdleHome(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 88.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(modifier = Modifier.weight(1f))
@@ -505,6 +526,42 @@ private fun LastRecordCard(lastFinished: Session, modifier: Modifier = Modifier)
                 color = OnInk,
                 fontSize = 14.sp,
                 fontFamily = Mono,
+            )
+        }
+    }
+}
+
+/** 褒美パックの画面を開くボタン。右下に置き、未開封の数を重ねて出す。 */
+@Composable
+private fun RewardPackButton(
+    unopened: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(InkVariant)
+            .border(1.dp, OnInkMuted, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = "🎁", fontSize = 24.sp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .clip(CircleShape)
+                .background(Accent)
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = unopened.toString(),
+                color = OnAccent,
+                fontSize = 10.sp,
+                fontFamily = Mono,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
