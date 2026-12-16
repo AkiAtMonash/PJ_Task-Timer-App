@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -118,6 +119,11 @@ private fun createPackWebView(
 ): WebView {
     val main = Handler(Looper.getMainLooper())
     return WebView(context).apply {
+        // WRAP_CONTENT のままだとページの高さが 0 になり、%指定の要素が潰れるため、画面いっぱいに広げる。
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
         setBackgroundColor(Color.parseColor("#E4E6EA"))
         overScrollMode = WebView.OVER_SCROLL_NEVER
         isVerticalScrollBarEnabled = false
