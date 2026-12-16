@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.aki.tasktimer.ui.home.HomeScreen
+import com.aki.tasktimer.ui.reward.RewardPackScreen
 import com.aki.tasktimer.ui.settings.SettingsScreen
 import com.aki.tasktimer.ui.switch.SwitchScreen
 
@@ -14,6 +15,7 @@ object Routes {
     const val HOME = "home"
     const val SWITCH = "switch"
     const val SETTINGS = "settings"
+    const val REWARD = "reward"
 }
 
 /**
@@ -55,7 +57,11 @@ fun TaskTimerNavHost(
                     navController.navigate(Routes.SWITCH)
                 },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenReward = { navController.navigate(Routes.REWARD) },
             )
+        }
+        composable(Routes.REWARD) {
+            RewardPackScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.SWITCH) {
             // 評価・コメントを書いている間は超過アラートを出さない。ここで「終了フロー中」を立てる。

@@ -10,6 +10,7 @@ import com.aki.tasktimer.data.db.dao.SessionDao
 import com.aki.tasktimer.data.db.dao.SyncQueueDao
 import com.aki.tasktimer.data.prefs.SettingsRepository
 import com.aki.tasktimer.data.prefs.TokenCipher
+import com.aki.tasktimer.data.reward.RewardPackStore
 import com.aki.tasktimer.data.repository.PresetRepository
 import com.aki.tasktimer.data.repository.SessionRepository
 import com.aki.tasktimer.data.video.VideoStore
@@ -88,6 +89,9 @@ class AppContainer(context: Context) {
 
     /** ホームの背景の小銭の山（降り終わった位置）の置き場。 */
     val coinPileStore: CoinPileStore by lazy { CoinPileStore(appContext) }
+
+    /** 褒美パックの未開封の数と図鑑の置き場。 */
+    val rewardPackStore: RewardPackStore by lazy { RewardPackStore(appContext) }
 
     /** 評価画面で撮る2秒動画の置き場。 */
     val videoStore: VideoStore by lazy { VideoStore(appContext) }

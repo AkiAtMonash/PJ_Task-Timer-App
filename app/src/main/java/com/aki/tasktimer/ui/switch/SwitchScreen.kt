@@ -185,6 +185,8 @@ fun SwitchScreen(
                 override suspend fun pjOrder() = repo.pjOrder()
                 override suspend fun setPjOrder(pjs: List<String>) = repo.setPjOrder(pjs)
             },
+            completionFlow = app.container.completionFlow,
+            rewardPackStore = app.container.rewardPackStore,
         )
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
