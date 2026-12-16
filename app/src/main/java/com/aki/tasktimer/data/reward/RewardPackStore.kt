@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.aki.tasktimer.domain.PACKS_PER_REWARD
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -31,9 +32,9 @@ class RewardPackStore(context: Context) {
 
     suspend fun getUnopened(): Int = store.data.first()[KEY_UNOPENED] ?: 0
 
-    /** パックを 1 つ足す。 */
+    /** パックを 1 回分（同じ弾を 3 パック）足す。 */
     suspend fun addUnopened() {
-        store.edit { it[KEY_UNOPENED] = (it[KEY_UNOPENED] ?: 0) + 1 }
+        store.edit { it[KEY_UNOPENED] = (it[KEY_UNOPENED] ?: 0) + PACKS_PER_REWARD }
     }
 
     /** パックの画面（WebView）に渡す初期状態。未開封の数と図鑑を 1 つの JSON にする。 */
@@ -49,6 +50,10 @@ class RewardPackStore(context: Context) {
                     ?: JSONObject().put("A", 0).put("B", 0).put("C", 0),
             )
             put("opened", dex?.optJSONArray("opened") ?: JSONArray())
+            put(
+                "packs",
+                prefs[KEY_PACKS]?.let { runCatching { JSONArray(it) }.getOrNull() } ?: JSONArray(),
+            )
         }.toString()
     }
 
@@ -64,14 +69,17 @@ class RewardPackStore(context: Context) {
             put("pts", obj.optJSONObject("pts") ?: JSONObject())
             put("opened", obj.optJSONArray("opened") ?: JSONArray())
         }.toString()
+        val packs = obj.optJSONArray("packs")
         store.edit { prefs ->
             if (unopened != null) prefs[KEY_UNOPENED] = unopened
             prefs[KEY_DEX] = dex
+            if (packs != null) prefs[KEY_PACKS] = packs.toString()
         }
     }
 
     private companion object {
         val KEY_UNOPENED = intPreferencesKey("unopened")
         val KEY_DEX = stringPreferencesKey("dex")
+        val KEY_PACKS = stringPreferencesKey("packs")
     }
 }

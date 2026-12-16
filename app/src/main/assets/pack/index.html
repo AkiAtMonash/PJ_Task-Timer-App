@@ -246,23 +246,35 @@ const dragging = () => FLIPPING || !!document.querySelector(".fly,.out,.opened")
 const cimg = c => c.i ? (IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`) : `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}</small></div>`;
 const padn = i => String(i+1).padStart(3,"0");
 
+let packsAdjusted = false;
 function stateFromApp(){
   let saved = {};
   try { saved = JSON.parse(window.RewardPack ? RewardPack.load() : "{}") || {}; } catch(e) { saved = {}; }
   const unopened = Math.max(0, typeof saved.unopened === "number" ? saved.unopened : 0);
-  const packs = [];
-  for (let i=0;i<unopened;i++) packs.push(pick(PRODUCTS).id);
+  const savedPacks = Array.isArray(saved.packs) ? saved.packs : [];
+  let packs = savedPacks.filter(pid => PROD[pid]).map(pid => PROD[pid].id);
+  let adjusted = packs.length !== savedPacks.length;
+  while (packs.length < unopened){
+    const pid = pick(PRODUCTS).id;
+    const n = Math.min(3, unopened - packs.length);
+    for (let i=0;i<n;i++) packs.push(pid);
+    adjusted = true;
+  }
+  if (packs.length > unopened){ packs = packs.slice(0, unopened); adjusted = true; }
+  packsAdjusted = adjusted;
   const pts = Object.assign({A:0,B:0,C:0}, saved.pts || {});
   const opened = new Set(Array.isArray(saved.opened) ? saved.opened : []);
   return { screen:"home", packs, own: saved.own || {}, pts, opened,
     cur:null, idx:0, flipped:false, reg:[], regIdx:0, dexSet:6, detail:null, milestone:null, popNo:null };
 }
 let state = stateFromApp();
+if (packsAdjusted) persist();
 function persist(){
   if (!window.RewardPack) return;
   try {
     RewardPack.save(JSON.stringify({
       unopened: state.packs.length,
+      packs: state.packs,
       own: state.own,
       pts: state.pts,
       opened: [...state.opened],

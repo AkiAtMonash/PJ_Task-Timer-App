@@ -1,5 +1,8 @@
 package com.aki.tasktimer.domain
 
+/** 褒美パックを 1 回もらうごとに足すパックの数（同じ弾を 3 パック）。 */
+const val PACKS_PER_REWARD = 3
+
 /**
  * 褒美パックがもらえるかの判定（docs/07_REWARD_PACK.md §3）。**純関数。**
  *

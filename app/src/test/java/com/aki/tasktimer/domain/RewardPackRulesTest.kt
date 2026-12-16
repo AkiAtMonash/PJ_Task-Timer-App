@@ -1,5 +1,6 @@
 package com.aki.tasktimer.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,6 +9,11 @@ private const val MIN = 60_000L
 private const val START = 1_784_000_000_000L
 
 class RewardPackRulesTest {
+
+    @Test
+    fun `1 回で足すパックの数は 3`() {
+        assertEquals(3, PACKS_PER_REWARD)
+    }
 
     @Test
     fun `期限の 1 ミリ秒前ならもらえる`() {
