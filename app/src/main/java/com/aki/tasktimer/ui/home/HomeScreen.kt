@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -180,47 +181,38 @@ fun HomeScreen(
             }
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (session != null && poster) {
-                RunningHomeLandscape(
-                    session = session,
-                    now = uiState.now,
-                    onSwitch = onStart,
-                    contentPadding = innerPadding,
-                )
-            } else if (session != null) {
-                val appContext = context.applicationContext
-                RunningHome(
-                    session = session,
-                    now = uiState.now,
-                    payments = uiState.payments,
-                    pile = viewModel.pile,
-                    onSwitch = onStart,
-                    onSavePlans = viewModel::savePlans,
-                    loadMonthEvents = {
-                        val today = LocalDate.now()
-                        appContext.loadMonthPlanEvents(today.year, today.monthValue)
-                    },
-                    modifier = Modifier.padding(innerPadding),
-                )
-            } else {
-                IdleHome(
-                    lastFinished = uiState.lastFinishedSession,
-                    onStart = onStart,
-                    modifier = Modifier.padding(innerPadding),
-                )
-            }
-            // 褒美パックの入口。ホームの右下に置き、未開封の数を出す。
-            if (!poster) {
-                RewardPackButton(
-                    unopened = unopenedPacks,
-                    onClick = onOpenReward,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(innerPadding)
-                        .padding(end = 16.dp, bottom = 16.dp),
-                )
-            }
+        if (session != null && poster) {
+            RunningHomeLandscape(
+                session = session,
+                now = uiState.now,
+                onSwitch = onStart,
+                contentPadding = innerPadding,
+            )
+        } else if (session != null) {
+            val appContext = context.applicationContext
+            RunningHome(
+                session = session,
+                now = uiState.now,
+                payments = uiState.payments,
+                pile = viewModel.pile,
+                onSwitch = onStart,
+                onSavePlans = viewModel::savePlans,
+                loadMonthEvents = {
+                    val today = LocalDate.now()
+                    appContext.loadMonthPlanEvents(today.year, today.monthValue)
+                },
+                unopenedPacks = unopenedPacks,
+                onOpenReward = onOpenReward,
+                modifier = Modifier.padding(innerPadding),
+            )
+        } else {
+            IdleHome(
+                lastFinished = uiState.lastFinishedSession,
+                onStart = onStart,
+                unopenedPacks = unopenedPacks,
+                onOpenReward = onOpenReward,
+                modifier = Modifier.padding(innerPadding),
+            )
         }
     }
 }
@@ -234,6 +226,8 @@ private fun RunningHome(
     onSwitch: () -> Unit,
     onSavePlans: (Map<Int, Int?>) -> Unit,
     loadMonthEvents: suspend () -> Map<Int, List<CalendarEvent>>,
+    unopenedPacks: Int,
+    onOpenReward: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val elapsed = elapsedMinutes(session.startedAt, now)
@@ -249,7 +243,7 @@ private fun RunningHome(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 88.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
     ) {
         TagChip(tag = session.tag)
 
@@ -314,7 +308,18 @@ private fun RunningHome(
         // 「中断（記録して停止）」は置かない。記録が止まっている瞬間を作らないのがこのアプリの前提で、
         // 「今のを終えて別のことを始める」は切り替えそのもの（docs/01_SPEC.md 4.1）。
         // ボタンの言葉は「終了する」（2026-09-10 Aki の希望）。押しても評価 → 次のタスクへ進むだけで、記録は止まらない。
-        PrimaryButton(text = "タスクを終了する", onClick = onSwitch)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PrimaryButton(
+                text = "タスクを終了する",
+                onClick = onSwitch,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            RewardPackButton(unopened = unopenedPacks, onClick = onOpenReward)
+        }
     }
     }
 }
@@ -463,12 +468,14 @@ private fun ProgressBar(elapsed: Int, planned: Int, modifier: Modifier = Modifie
 private fun IdleHome(
     lastFinished: Session?,
     onStart: () -> Unit,
+    unopenedPacks: Int,
+    onOpenReward: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 88.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(modifier = Modifier.weight(1f))
@@ -479,11 +486,18 @@ private fun IdleHome(
             fontSize = 16.sp,
         )
         Spacer(modifier = Modifier.height(24.dp))
-        PrimaryButton(
-            text = "タスクを開始する",
-            onClick = onStart,
+        Row(
             modifier = Modifier.fillMaxWidth(),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PrimaryButton(
+                text = "タスクを開始する",
+                onClick = onStart,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            RewardPackButton(unopened = unopenedPacks, onClick = onOpenReward)
+        }
 
         Spacer(modifier = Modifier.weight(1f))
 
@@ -538,22 +552,26 @@ private fun RewardPackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(InkVariant)
-            .border(1.dp, OnInkMuted, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = "🎁", fontSize = 24.sp)
+    Box(modifier = modifier.size(56.dp)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(InkVariant)
+                .border(1.dp, OnInkMuted, CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = "🎁", fontSize = 22.sp)
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .clip(CircleShape)
                 .background(Accent)
-                .padding(horizontal = 5.dp, vertical = 1.dp),
+                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
