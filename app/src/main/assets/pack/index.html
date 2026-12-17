@@ -377,7 +377,7 @@ function reveal(){
           <div class="f front card ${t!=="A"?"holo":""}">${g.kind==="new"?`<span class="new">NEW</span>`:""}${cimg(c)}</div>
         </div></div>
       </div>
-      ${hidden ? `<div class="tapflip" style="visibility:${t==="C"?"visible":"hidden"}">タップしてめくる</div>` : `${g.kind==="pt"?`<div class="dup">ポイント +1</div>`:g.kind==="copy"?`<div class="dup" style="color:var(--sub)">${g.n}枚目</div>`:""}`}
+      ${hidden ? `<div class="tapflip" aria-hidden="true" style="visibility:hidden;height:15px"></div>` : `${g.kind==="pt"?`<div class="dup">ポイント +1</div>`:g.kind==="copy"?`<div class="dup" style="color:var(--sub)">${g.n}枚目</div>`:""}`}
     </div>
     <button class="skip" data-act="toResult"><b>⏩</b>スキップ</button>
   </div>`;
@@ -710,7 +710,7 @@ function bindReveal(){
     else { fl.classList.add("up"); await wait(600); }
     FLIPPING=false; state.flipped=true; state.noIn=true; render();
     if (L) (go ? P.post(L, $("#big")) : flash(.5, 300)); };
-  if (hidden && !rareC) setTimeout(flip, 380);
+  if (hidden) setTimeout(flip, 380);
   st.onpointerdown = e => { x0=e.clientX; dx=0; big.style.transition="none"; st.setPointerCapture(e.pointerId); };
   st.onpointermove = e => { if (x0===null) return; dx=(e.clientX-x0)/zoomNow(); if (!hidden) big.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`; };
   st.onpointerup = () => { if (x0===null || busy) return; x0=null; busy=true; big.style.transition=""; big.style.transform="";
