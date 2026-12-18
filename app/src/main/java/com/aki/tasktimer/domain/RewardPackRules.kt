@@ -4,15 +4,10 @@ package com.aki.tasktimer.domain
 const val PACKS_PER_REWARD = 3
 
 /**
- * 褒美パックがもらえるかの判定（docs/07_REWARD_PACK.md §3）。**純関数。**
+ * 褒美パックがもらえるかの判定（docs/07_REWARD_PACK.md §7、2026-12-18）。**純関数。**
  *
- * 延長していない計測で、当初の予定時間の期限より前に「タスクを終了する」を押したときだけもらえる。
- * 期限ちょうどは超過とみなすので、既存の超過判定（[isOverdue]）と同じく `<` で比べる。
- * plannedMinutes は延長を足す前の当初の見積もりを渡す（totalPlannedMinutes ではない）。
+ * 前のタスク（進行中のセッション）があって、それを終えて次を始めたら必ずもらえる。
+ * 予定時間を超過しても、延長しても、終えるボタンを押した時刻は見ない。
+ * 進行中のセッションが無いまま始めた回（最初の1件）はもらえない。
  */
-fun earnsPack(
-    startedAt: Long,
-    plannedMinutes: Int,
-    finishPressedAt: Long,
-    extensionCount: Int,
-): Boolean = extensionCount == 0 && finishPressedAt < deadlineMillis(startedAt, plannedMinutes)
+fun earnsPack(hadRunningSession: Boolean): Boolean = hadRunningSession
