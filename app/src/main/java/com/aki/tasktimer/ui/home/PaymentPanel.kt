@@ -295,9 +295,17 @@ private fun Ring(s: PaymentSummary, plannedToday: Int? = null) {
                 Text(if (over) "予定を超えた" else "予定まで", color = OnInkMuted, fontSize = 10.sp, fontFamily = Mono)
                 Text(yen(kotlin.math.abs(diff)), color = if (over) Warn else Bright, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
             } else if (left < 0) {
-                Text("超過", color = Warn, fontSize = 10.sp, fontFamily = Mono, letterSpacing = 2.sp)
-                Text(yen(-left), color = Warn, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
-                Text("枠の${String.format(Locale.JAPAN, "%.1f", s.laps)}倍", color = Warn.copy(alpha = 0.85f), fontSize = 9.sp, fontFamily = Mono)
+                // 超過時も中央の数字は今日使った総額にし、超過額はその下に添える。
+                Text("合計", color = Warn, fontSize = 10.sp, fontFamily = Mono, letterSpacing = 2.sp)
+                Text(
+                    yen(s.todaySpent),
+                    color = Warn,
+                    fontSize = if (s.todaySpent >= 10_000) 15.sp else 19.sp,
+                    fontFamily = Mono,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Text("${yen(-left)}超過", color = Warn.copy(alpha = 0.85f), fontSize = 9.sp, fontFamily = Mono, maxLines = 1)
             } else {
                 Text("あと", color = OnInkMuted, fontSize = 10.sp, fontFamily = Mono)
                 Text(yen(left), color = Bright, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
