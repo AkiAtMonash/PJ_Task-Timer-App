@@ -295,17 +295,29 @@ private fun Ring(s: PaymentSummary, plannedToday: Int? = null) {
                 Text(if (over) "予定を超えた" else "予定まで", color = OnInkMuted, fontSize = 10.sp, fontFamily = Mono)
                 Text(yen(kotlin.math.abs(diff)), color = if (over) Warn else Bright, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
             } else if (left < 0) {
-                // 超過時も中央の数字は今日使った総額にし、超過額はその下に添える。
-                Text("合計", color = Warn, fontSize = 10.sp, fontFamily = Mono, letterSpacing = 2.sp)
+                // 超過時は「合計／総額／超過／超過額」の4行で並べ、円の中に収まるよう行間を詰める。
+                val overAmount = -left
+                Text("合計", color = Warn, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = Mono, letterSpacing = 2.sp)
                 Text(
                     yen(s.todaySpent),
                     color = Warn,
-                    fontSize = if (s.todaySpent >= 10_000) 15.sp else 19.sp,
+                    fontSize = if (s.todaySpent >= 10_000) 14.sp else 17.sp,
+                    lineHeight = if (s.todaySpent >= 10_000) 16.sp else 20.sp,
                     fontFamily = Mono,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
-                Text("${yen(-left)}超過", color = Warn.copy(alpha = 0.85f), fontSize = 9.sp, fontFamily = Mono, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Text("超過", color = Warn.copy(alpha = 0.85f), fontSize = 8.sp, lineHeight = 10.sp, fontFamily = Mono, letterSpacing = 2.sp)
+                Text(
+                    yen(overAmount),
+                    color = Warn.copy(alpha = 0.85f),
+                    fontSize = if (overAmount >= 10_000) 10.sp else 12.sp,
+                    lineHeight = if (overAmount >= 10_000) 12.sp else 14.sp,
+                    fontFamily = Mono,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
             } else {
                 Text("あと", color = OnInkMuted, fontSize = 10.sp, fontFamily = Mono)
                 Text(yen(left), color = Bright, fontSize = 19.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
