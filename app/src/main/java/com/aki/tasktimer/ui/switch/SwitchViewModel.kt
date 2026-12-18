@@ -346,15 +346,10 @@ class SwitchViewModel(
         val tag = draft.tag ?: return
         val planned = draft.plannedMinutes ?: return
         val name = draft.name.trim()
-        // 「タスクを終了する」を押した瞬間の時刻。Flow が閉じる前に読んでおく。
-        val finishPressedAt = completionFlow.finishPressedAt.value
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
             val previous = state.runningSession
-            val extensionCount = previous
-                ?.let { runCatching { sessionRepository.getExtensions(it.id).size }.getOrDefault(0) }
-                ?: 0
             var earned = false
             runCatching {
                 val at = System.currentTimeMillis()
@@ -377,15 +372,10 @@ class SwitchViewModel(
                     plannedMinutes = planned,
                     usedAt = at,
                 )
-                // 前のセッションを予定どおり終えていたら、褒美パックを 1 つ足す。
-                // 進行中のセッションが無かった回は対象外（docs/07_REWARD_PACK.md §3）。
-                earned = previous != null && finishPressedAt != null &&
-                    earnsPack(
-                        startedAt = previous.startedAt,
-                        plannedMinutes = previous.plannedMinutes,
-                        finishPressedAt = finishPressedAt,
-                        extensionCount = extensionCount,
-                    )
+                // 前のセッションを終えて次を始めたら、褒美パックを 1 つ足す。
+                // 超過・延長・終了ボタンを押した時刻は見ない。進行中のセッションが無かった回は対象外
+                // （docs/07_REWARD_PACK.md §7）。
+                earned = earnsPack(previous != null)
             }.onSuccess {
                 if (earned) runCatching { rewardPackStore?.addUnopened() }
                 taskTab?.let { source ->
