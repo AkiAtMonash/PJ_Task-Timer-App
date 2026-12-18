@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskTimer 稼ぐ日を決める</title>
+<meta name="claude:search" content="スマホのタイマーアプリのホーム画面の見本で、月の小銭がマイナスになったときに、少なく使う日をカレンダーから選んで取り戻す流れを試せる。暗い画面に灰色寄りの色で、足りない額だけオレンジ。決めたあとのホームの見せ方を3案で切り替えられる。">
+<style>
+:root{--ink:#131313;--var:#2D2D2D;--on:#fff;--muted:#949494;--accent:#3CFFD0;--warn:#FF8A6B;--tag:#DFCA7D;
+--mono:ui-monospace,Menlo,monospace;--body:-apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9e7e2;color:#222;font:14px/1.5 var(--body);display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px}
+h1{font-size:15px;margin:0}h1 span{color:#777;font-weight:500;font-size:12.5px;margin-left:6px}
+.sim{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.sim button{all:unset;cursor:pointer;font-size:12px;padding:6px 11px;border-radius:8px;background:#fff;border:1px solid #ccc}
+.sim button.on{background:#222;color:#fff;border-color:#222}
+.sim .lb{font-size:12px;color:#666;align-self:center}
+.wrap{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.frame{width:392px;height:860px;background:#0b0b0b;border-radius:44px;padding:10px;flex:0 0 auto;box-shadow:0 24px 60px rgba(0,0,0,.3)}
+.screen{position:relative;height:100%;background:var(--ink);border-radius:34px;overflow:hidden;display:flex;flex-direction:column;color:var(--on)}
+.status{padding:12px 26px 0;display:flex;justify-content:space-between;font-size:13px;color:#ddd}
+.body{flex:1;display:flex;flex-direction:column;padding:28px 16px 22px}
+.chip{align-self:flex-start;background:var(--tag);color:var(--ink);font:700 12px var(--mono);letter-spacing:1.5px;padding:3px 12px;border-radius:20px}
+.el{font:700 84px/1 var(--body);margin-top:10px;letter-spacing:-2px}
+.plan{font:12px var(--mono);color:var(--muted);margin:4px 0 12px}
+.bar{height:12px;border-radius:20px;background:var(--var);overflow:hidden}.bar i{display:block;height:100%;width:52%;background:#fff}
+.task{margin-top:14px;background:var(--tag);color:var(--ink);border-radius:24px;padding:14px 18px}
+.task small{font:12px var(--mono);opacity:.7}.task b{display:block;font-size:21px;margin-top:2px}
+.sp{flex:1}
+.pay{all:unset;cursor:pointer;display:flex;gap:10px;margin-bottom:14px}
+.koz{flex:1;padding-top:10px}
+.kt{font-size:15px;font-weight:700;color:#d8d8d8;letter-spacing:1px}
+.ka{font:700 24px var(--mono);line-height:1.25}.ka.neg{color:var(--warn)}
+.nx{font:11px var(--mono);color:var(--muted);margin-top:6px;line-height:1.5}.nx b{color:#fff}
+.link{all:unset;cursor:pointer;display:table;margin:10px 0 0 auto;font:700 12px var(--mono);color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:5px 11px}
+.dchip{display:inline-block;border:1px dashed #6a6a6a;border-radius:10px;padding:3px 8px;font:10.5px var(--mono);color:#cfcfcf;margin-top:8px}
+.primary{all:unset;cursor:pointer;display:block;box-sizing:border-box;text-align:center;background:var(--accent);color:#000;font:700 14px var(--mono);letter-spacing:1.5px;padding:14px;border-radius:24px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;z-index:5}
+.sheet{width:100%;background:#1c1c1c;border-radius:28px 28px 0 0;padding:10px 18px 20px;max-height:92%;overflow:auto}
+.grab{width:36px;height:4px;background:#555;border-radius:4px;margin:0 auto 12px}
+.sheet h3{margin:0;font-size:18px}.sub{font-size:12px;color:var(--muted);margin:2px 0 12px}
+.wk{display:flex;gap:3px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.tax{flex:0 0 26px;position:relative;height:262px;font:8.5px var(--mono);color:#666}
+.tax span{position:absolute;right:3px;transform:translateY(-50%)}
+.col{all:unset;cursor:pointer;flex:0 0 calc((100% - 26px - 18px)/7);scroll-snap-align:start;display:flex;flex-direction:column;gap:3px}
+.dh{height:36px;border-radius:9px;background:#242424;display:flex;flex-direction:column;align-items:center;justify-content:center;font:11px var(--mono);line-height:1.15}
+.dh small{font-size:9px;color:var(--muted)}
+.tl{position:relative;height:220px;border-radius:8px;background:#1f1f1f;overflow:hidden;
+ background-image:repeating-linear-gradient(to bottom,#2a2a2a 0 1px,transparent 1px 55px)}
+.blk{position:absolute;left:2px;right:2px;border-radius:5px;background:#3a3f44;color:#ddd;font:8.5px/1.2 var(--body);padding:2px 3px;overflow:hidden}
+.blk.big{background:rgba(255,138,107,.28);color:#ffd2c5}
+.col.on .dh{background:#2f3a37;outline:1.5px solid var(--accent)}.col.on .dh small{color:var(--accent);font-weight:700}
+.col.on .tl{outline:1px dashed rgba(60,255,208,.5)}
+.col.sel .dh{box-shadow:0 0 0 3px rgba(60,255,208,.25)}
+.edit{display:flex;align-items:center;gap:8px;margin:12px 0;background:#242424;border-radius:14px;padding:10px 12px;font-size:13px}
+.edit button{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;background:#333;text-align:center;line-height:34px;font:700 16px var(--mono)}
+.edit .v{font:700 16px var(--mono);min-width:72px;text-align:center}
+.prog{height:14px;border-radius:10px;overflow:hidden;background:repeating-linear-gradient(45deg,rgba(255,138,107,.25) 0 4px,rgba(255,138,107,.08) 4px 8px);display:flex}
+.prog i{display:block;height:100%;background:#7c8b88}
+.sum{font:12px var(--mono);color:#ddd;margin:6px 0 2px;display:flex;justify-content:space-between}
+.hint{font-size:12px;color:#666;text-align:center;max-width:400px}
+.note{max-width:340px;background:#fff;border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.65}
+.note h4{margin:0 0 6px;font-size:14px}.note p{margin:0 0 8px}
+</style>
+</head>
+<body>
+<h1>TaskTimer 稼ぐ日を決める<span>小銭がマイナスになった場面の見本</span></h1>
+<div class="sim" id="steps">
+  <span class="lb">場面：</span>
+  <button data-s="1" class="on">① マイナスに気づく</button>
+  <button data-s="2">② 稼ぐ日を選ぶ</button>
+  <button data-s="3">③ 決めたあとのホーム</button>
+  <button data-s="4">④ 稼ぐ日の当日</button>
+</div>
+<div class="sim" id="vars">
+  <span class="lb">③④の見せ方：</span>
+  <button data-v="D" class="on">まとめ案</button>
+  <button data-v="A">案A 借りが埋まるバー</button>
+  <button data-v="B">案B 小さい字で見込み</button>
+  <button data-v="C">案C いつ戻るか</button>
+</div>
+<div class="wrap">
+  <div class="frame"><div class="screen" id="scr"></div></div>
+  <div class="note" id="note"></div>
+</div>
+<div class="hint">数字は見本です。12月の枠 ¥1,463、今日は 12/12（土）、小銭 −¥3,563。カレンダーの予定は見本用に置いた。</div>
+
+<script>
+{
+const WAKU=1463, TODAY=12, KOZ=-3563, SPENT=610;
+const WD="日月火水木金土"; // 12/1 は火曜
+const wd=d=>WD[(d+1)%7];
+// 見本用のカレンダーの予定 [始, 終, 題, 出費が大きい]
+const EV={13:[[10,15,"バイト"],[19,21,"晩飯 自炊"]],14:[[16,17,"歯医者"]],15:[[13,14.5,"ゼミ"],[17,18,"ジム"]],16:[[9,12,"卒論"],[18,19.5,"ジム"]],
+ 17:[[10,12,"ゼミ"],[15,17,"バイト"]],18:[[13,15,"卒論"]],19:[[12,13,"ランチ"],[19,22,"忘年会",1]],20:[[11,14,"バイト"]],21:[[9,11,"卒論"],[18,19.5,"ジム"]],
+ 22:[[13,14.5,"ゼミ"]],23:[[10,15,"バイト"]],24:[[18,21,"クリスマス",1]],25:[[12,15,"卒論"]],26:[[9,24,"帰省",1]],27:[[8,24,"帰省",1]],28:[[16,19,"移動 帰宅"]],
+ 29:[[10,12,"大掃除"]],30:[[13,16,"買い出し",1]],31:[[18,24,"大晦日",1]]};
+const H0=8,H1=24;
+const SAMPLE={13:1000,15:1000,16:1000,17:1000,18:1000,20:1000,21:1000,22:1000};
+const st={s:1,v:"D",days:{...SAMPLE},sel:null};
+// ② を開いたときは何も選んでいない。③④を直接見るときだけ見本の日を入れる
+function go(n){ if(n===2){ st.days={}; st.sel=null; } else if(n>=3 && !Object.keys(st.days).length && st.s!==2){ st.days={...SAMPLE}; } st.s=n; render(); }
+const $=q=>document.querySelector(q);
+const yen=n=>(n<0?"−":"")+"¥"+Math.abs(Math.round(n)).toLocaleString("ja-JP");
+const plus=()=>Object.values(st.days).reduce((a,p)=>a+Math.max(0,WAKU-p),0);
+const sorted=()=>Object.keys(st.days).map(Number).sort((a,b)=>a-b);
+function backDay(){ let acc=KOZ; for(const d of sorted()){ acc+=WAKU-st.days[d]; if(acc>=0) return d; } return null; }
+
+function ring(mark){
+  const S=150,c=75,R=46,W=13,C=2*Math.PI*R, f=SPENT/WAKU;
+  const m = mark ? (()=>{ const a=mark/WAKU*2*Math.PI-Math.PI/2, p=r=>[c+r*Math.cos(a),c+r*Math.sin(a)], [x1,y1]=p(R-W/2-3),[x2,y2]=p(R+W/2+3),[tx,ty]=p(R+W/2+14);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--accent)" stroke-width="3"/><text x="${tx}" y="${ty+3}" text-anchor="middle" fill="var(--accent)" font-size="9.5" font-family="ui-monospace">${yen(mark)}</text>`; })() : "";
+  const left = mark ? mark-SPENT : WAKU-SPENT;
+  return `<svg width="${S}" height="${S}" style="overflow:visible;flex:0 0 auto">
+    <circle r="${R}" cx="${c}" cy="${c}" fill="none" stroke="var(--var)" stroke-width="${W}"/>
+    <circle r="${R}" cx="${c}" cy="${c}" fill="none" stroke="#7C97A6" stroke-width="${W}" stroke-dasharray="${f*C} ${C}" transform="rotate(-90 ${c} ${c})"/>
+    ${m}
+    <text x="${c}" y="${c-6}" text-anchor="middle" fill="var(--muted)" font-size="10">${mark?"稼ぐ日 あと":"あと"}</text>
+    <text x="${c}" y="${c+14}" text-anchor="middle" fill="#d8d8d8" font-size="18" font-weight="700" font-family="ui-monospace">${yen(left)}</text></svg>`;
+}
+
+function kozBlock(){
+  if(st.s===1) return `<div class="kt">小銭</div><div class="ka neg">${yen(KOZ)}</div>
+    <div class="nx">今月はここまで、枠より ${yen(-KOZ)} 多く使った</div>
+    <button class="link" data-go="2">稼ぐ日を決める ›</button>`;
+  const p=plus(), after=KOZ+p, n=sorted().length, bd=backDay(), next=sorted().find(d=>d>TODAY-(st.s===4?1:0));
+  const head=`<div class="kt">小銭</div><div class="ka neg">${yen(KOZ)}</div>`;
+  if(st.v==="D"){ const w=Math.min(100,p/-KOZ*100);
+    return head+`<div class="prog" style="margin-top:6px"><i style="width:${w}%"></i></div>
+      <div class="nx" style="text-align:right">${bd?`<b>12/${bd}</b> で ¥0`:`残り ${yen(after)}`}</div>`; }
+  if(st.v==="A"){ const w=Math.min(100,p/-KOZ*100);
+    return head+`<div class="prog" style="margin-top:6px"><i style="width:${w}%"></i></div>
+      <div class="nx">稼ぐ日 ${n}日で <b>${yen(p)}</b> 埋まる${after>=0?"":`／残り ${yen(after)}`}</div>`; }
+  if(st.v==="B") return head+`<div class="nx">見込み <b>+${yen(p)}</b>（稼ぐ日 ${n}日）</div>`;
+  return head+`<div class="nx">${bd?`予定どおりなら <b>12/${bd}</b> に ¥0 へ戻る`:`予定どおりでも ${yen(after)} 残る`}</div>
+    ${next?`<span class="dchip">次の稼ぐ日 12/${next} ${wd(next)}　${yen(st.days[next])}まで</span>`:""}`;
+}
+
+function home(){
+  const today = st.s===4;
+  return `<div class="pay" data-go="2">${ring(today?1000:0)}<div class="koz">${kozBlock()}</div></div>`;
+}
+
+function sheet(){
+  const p=plus(), after=KOZ+p, cols=[];
+  const y=h=>(Math.max(H0,h)-H0)/(H1-H0)*220;
+  for(let d=TODAY+1;d<=31;d++){ const on=st.days[d]!=null;
+    cols.push(`<button class="col ${on?"on":""} ${d===st.sel&&on?"sel":""}" data-d="${d}">
+      <div class="dh"><span>${d} ${wd(d)}</span><small>${on?yen(st.days[d]):"　"}</small></div>
+      <div class="tl">${(EV[d]||[]).map(([a,b,t,big])=>`<div class="blk ${big?"big":""}" style="top:${y(a)}px;height:${Math.max(12,y(b)-y(a))}px">${t}</div>`).join("")}</div></button>`); }
+  const axis=[8,12,16,20].map(h=>`<span style="top:${40+y(h)}px">${h}</span>`).join("");
+  const sel=st.sel, sv=st.days[sel];
+  return `<div class="scrim" data-go="close"><div class="sheet" data-stop>
+    <div class="grab"></div>
+    <h3>稼ぐ日を決める</h3>
+    <div style="height:12px"></div>
+    <div style="display:flex;gap:3px"><div class="tax">${axis}</div><div class="wk" id="wk" style="flex:1">${cols.join("")}</div></div>
+    ${sv!=null?`<div class="edit"><span style="flex:1">12/${sel}（${wd(sel)}）の予定額</span>
+      <button data-a="-">−</button><span class="v">${yen(sv)}</span><button data-a="+">＋</button></div>
+`:`<div style="height:12px"></div>`}
+    <div class="prog"><i style="width:${Math.min(100,p/-KOZ*100)}%"></i></div>
+    <div class="sum"><span>${sorted().length}日で +${yen(p)}</span><span style="color:${after<0?"var(--warn)":"var(--accent)"}">${after<0?`あと ${yen(-after)}`:`¥0 に戻る（+${yen(after)}）`}</span></div>
+    <div style="height:12px"></div>
+    <button class="primary" data-go="3" style="margin-left:auto;width:62%">これで決める</button>
+  </div></div>`;
+}
+
+const NOTES={
+ 1:`<h4>① マイナスに気づく</h4><p>飲み会などで枠を大きく超え、小銭が −¥3,563 になった。小銭欄に「稼ぐ日を決める」が出る（マイナスのときと、大きい予定の前だけ）。</p>`,
+ 2:`<h4>② 稼ぐ日を選ぶ</h4><p>明細シートの代わりにカレンダーが開く。今月の残りの日だけ押せる。カレンダーの予定を薄く出すので、忘年会や帰省の日を避けて選べる。</p><p>押した日は予定額 ¥1,000 から始まり、−＋で ¥100 ずつ変えられる。下のバーで、借りがどこまで埋まるかが分かる。</p>`,
+ 3:`<h4>③ 決めたあとのホーム</h4><p>小銭の額そのものは変えない（まだ稼いでいないので）。見込みの出し方を3案で比べる。</p><p>A：借りのバーを、稼ぐ日の分だけ灰色で埋める。<br>B：小さい字で見込みの額だけ。<br>C：何日に ¥0 へ戻るかと、次の稼ぐ日。</p>`,
+ 4:`<h4>④ 稼ぐ日の当日</h4><p>リングの1周は枠 ¥1,463 のまま。予定額 ¥1,000 の位置に印を付け、真ん中は予定額までの残り。印を越えても枠の中なら責める色にしない。</p>`
+};
+
+function render(){
+  $("#scr").innerHTML=`<div class="status"><span>15:20</span><span>5G ▮ 82%</span></div>
+   <div class="body"><span class="chip">UNI STUDY</span><div class="el">23:41</div>
+   <div class="plan">予定 45分 ／ 残り 21分</div><div class="bar"><i></i></div>
+   <div class="task"><small>いまのタスク</small><b>卒論 3章の推定を回す</b></div>
+   <div class="sp"></div>${home()}<button class="primary">タスクを終了する</button></div>
+   ${st.s===2?sheet():""}`;
+  $("#note").innerHTML=NOTES[st.s];
+  document.querySelectorAll("#steps button").forEach(b=>b.classList.toggle("on",+b.dataset.s===st.s));
+  document.querySelectorAll("#vars button").forEach(b=>b.classList.toggle("on",b.dataset.v===st.v));
+  $("#vars").style.opacity=st.s>=3?1:.45;
+}
+document.addEventListener("click",e=>{
+  const s=e.target.closest("#steps button"); if(s){ return go(+s.dataset.s); }
+  const v=e.target.closest("#vars button"); if(v){ st.v=v.dataset.v; if(st.s<3) st.s=3; return render(); }
+  const d=e.target.closest(".col"); if(d){ const sx=(document.getElementById("wk")||{}).scrollLeft||0; setTimeout(()=>{const w=document.getElementById("wk"); if(w) w.scrollLeft=sx;},0); const n=+d.dataset.d;
+    if(st.days[n]!=null && st.sel===n) delete st.days[n]; else { if(st.days[n]==null) st.days[n]=1000; st.sel=n; } return render(); }
+  const a=e.target.closest("[data-a]"); if(a){ const v=st.days[st.sel]; st.days[st.sel]=Math.max(0,Math.min(WAKU-100,v+(a.dataset.a==="+"?100:-100))); return render(); }
+  const g=e.target.closest("[data-go]");
+  if(g){ if(g.dataset.go==="close"&&e.target.closest("[data-stop]")) return;
+    go(g.dataset.go==="close"?3:+g.dataset.go); }
+});
+render();
+}
+</script>
+</body>
+</html>
