@@ -101,11 +101,17 @@ class VideoStore(context: Context) {
                 ContentResolver.QUERY_ARG_SQL_SELECTION,
                 "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND " +
                     "${MediaStore.Video.Media.OWNER_PACKAGE_NAME} = ? AND " +
-                    "${MediaStore.Video.Media.DATE_ADDED} < ?",
+                    "${MediaStore.Video.Media.DATE_ADDED} < ? AND " +
+                    "${MediaStore.Video.Media.DATE_ADDED} >= ?",
             )
             putStringArray(
                 ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-                arrayOf("$RELATIVE_PATH/", packageName, createdAtSeconds.toString()),
+                arrayOf(
+                    "$RELATIVE_PATH/",
+                    packageName,
+                    createdAtSeconds.toString(),
+                    (createdAtSeconds - ORPHAN_WINDOW_SECONDS).toString(),
+                ),
             )
             // 録画の途中で落ちた動画は「保留中」のまま残り、ふつうの検索には出てこない。
             putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
@@ -137,6 +143,13 @@ class VideoStore(context: Context) {
 
     private companion object {
         const val RELATIVE_PATH = "Movies/TaskTimer"
+
+        /**
+         * 掃除するのはここ数日に作られた動画だけ。撮り直し・キャンセル・録画中に落ちた動画は
+         * すぐ次の起動で見つかる。「データを消去」で DB が空になっても、
+         * それより前の動画をギャラリーから消してしまわないようにする。
+         */
+        const val ORPHAN_WINDOW_SECONDS = 3L * 24 * 60 * 60
         val COLLECTION: Uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
     }
 }
