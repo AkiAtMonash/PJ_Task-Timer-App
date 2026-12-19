@@ -61,6 +61,10 @@ class SessionRepository(
     /** 起動時の孤児動画掃除用。DB に保存済みの動画パス。 */
     suspend fun getVideoPaths(): List<String> = sessionDao.getVideoPaths()
 
+    /** 動画をムービーへ移したときに、保存先の記録を付け替える。 */
+    suspend fun replaceVideoPath(oldRef: String, newRef: String) =
+        sessionDao.replaceVideoPath(oldRef, newRef)
+
     // ---- 更新 ----
 
     /**

@@ -63,6 +63,10 @@ abstract class SessionDao {
     @Query("SELECT videoPath FROM sessions WHERE videoPath IS NOT NULL")
     abstract suspend fun getVideoPaths(): List<String>
 
+    /** 動画をムービーへ移したときに、保存先の記録を付け替える。 */
+    @Query("UPDATE sessions SET videoPath = :newRef WHERE videoPath = :oldRef")
+    abstract suspend fun replaceVideoPath(oldRef: String, newRef: String)
+
     // ---- 素の書き込み ----
     // Repository からは呼ばない。必ず下のトランザクション経由で使うこと。
     // （protected にすると Room の生成コードとの相性が読めないので public のままにしてある。

@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
@@ -79,7 +78,7 @@ import kotlinx.coroutines.delay
  * 2秒動画の全画面撮影。プレビューは全画面、操作は右手の親指が届く右下に集約する。
  *
  * 音声は録らない（RECORD_AUDIO を宣言しない）。シャッターを押すと 2.0 秒で自動停止し、
- * 保存できたら [onCaptured] にファイルの絶対パスを返して閉じる。
+ * 保存できたら [onCaptured] に動画の URI（content://）を返して閉じる。
  */
 @Composable
 fun VideoCaptureScreen(
@@ -156,11 +155,10 @@ fun VideoCaptureScreen(
         if (capture == null) {
             error = "カメラの準備ができていません"
         } else {
-            val file = videoStore.newFile(sessionId)
             try {
                 val pending = capture.output.prepareRecording(
                     context,
-                    FileOutputOptions.Builder(file).build(),
+                    videoStore.newOutputOptions(sessionId),
                 )
                 recording = pending.start(executor) { event ->
                     when (event) {
@@ -168,11 +166,12 @@ fun VideoCaptureScreen(
                         is VideoRecordEvent.Finalize -> {
                             isRecording = false
                             recordingStarted = false
+                            val outputUri = event.outputResults.outputUri
                             if (event.hasError()) {
-                                file.delete()
+                                if (outputUri != Uri.EMPTY) videoStore.delete(outputUri.toString())
                                 error = "録画に失敗しました"
                             } else {
-                                onCaptured(file.absolutePath)
+                                onCaptured(outputUri.toString())
                             }
                         }
                     }
@@ -180,7 +179,6 @@ fun VideoCaptureScreen(
                 isRecording = true
                 progress = 0f
             } catch (e: Exception) {
-                file.delete()
                 error = "録画を開始できませんでした"
             }
         }
