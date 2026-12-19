@@ -258,6 +258,7 @@ const BYNO = Object.fromEntries(CARDS.map(c=>[c.no,c]));
 const PROD = Object.fromEntries(PRODUCTS.map(p=>[p.id,p]));
 const SETCARDS = {}; PRODUCTS.forEach(p=>SETCARDS[p.id]=CARDS.filter(c=>c.e===p.id));
 const SLOT = {}; Object.values(SETCARDS).forEach(l=>l.forEach((c,i)=>SLOT[c.no]=i));
+const RARHIGH = ["バディレア","究極レア","超ガチレア","ガチレア","レア","上","並"]; Object.values(SETCARDS).forEach(l=>l.sort((a,b)=>RARHIGH.indexOf(a.r)-RARHIGH.indexOf(b.r)));
 const CODE = {6:"BT01",7:"CP01",10:"BT02",12:"EB01",13:"BT03",16:"EB02",18:"BT04",21:"BT05"};
 const short = p => (p.name.match(/「(.+)$/)||[,p.name])[1].replace(/[」]/g,"");
 const pick = a => a[Math.floor(Math.random()*a.length)];
@@ -396,8 +397,8 @@ function result(){
 }
 function dexGrid(pid){
   const pending = state.screen==="register" ? state.reg.slice(state.regIdx) : [];
-  return SETCARDS[pid].map((c,i)=>{ const n=state.own[c.no]||0; const show = n && !pending.includes(c.no);
-    return `<div class="slot ${state.popNo===c.no?"pop":""}" data-detail="${c.no}" id="slot-${i}">${show?`${cimg(c)}${n>1?`<span class="n">×${n}</span>`:""}`:padn(i)}</div>`; }).join("");
+  return SETCARDS[pid].map(c=>{ const n=state.own[c.no]||0; const show = n && !pending.includes(c.no);
+    return `<div class="slot ${state.popNo===c.no?"pop":""}" data-detail="${c.no}" id="slot-${SLOT[c.no]}">${show?`${cimg(c)}${n>1?`<span class="n">×${n}</span>`:""}`:padn(SLOT[c.no])}</div>`; }).join("");
 }
 function dexHead(pid){
   const l = SETCARDS[pid], pending = state.reg.length - state.regIdx;
