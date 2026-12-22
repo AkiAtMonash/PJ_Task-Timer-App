@@ -82,3 +82,37 @@ fun earnsPack(startedAt: Long, plannedMinutes: Int, finishPressedAt: Long, exten
 - 進行中のタスクが無いまま始めた回（最初の1件）はもらえない（いままでどおり）。
 - 触るファイル：`domain/RewardPackRules.kt`、`RewardPackRulesTest.kt`、`ui/switch/SwitchViewModel.kt`（判定のつなぎ）。使わなくなった延長回数の読み出しと `finishPressedAt` の参照は SwitchViewModel から消してよい。`CompletionFlowState` の `finishPressedAt` は残してよい。
 - レビュー基準：testDebugUnitTest と assembleDebug が通る。エミュレータで ①予定内に終える→🎁+3 ②超過画面で延長して終える→🎁+3 ③超過のまま「終える」→🎁+3。
+
+## 8. 変更（2026-12-22 Aki）：連打しても誤タップしない配置と、NEW なしパックの自動開封
+
+### 何が起きるか
+
+| 操作 | 起きること |
+|---|---|
+| 右下の大きいボタンを押し続ける | 開封 → めくる → 結果 → 登録 → 次のパック、と最後まで進む。ボタンはどの画面でも同じ場所・同じ大きさ |
+| 結果や登録の画面に変わった直後に連打が続く | カードの詳細や下のタブは開かない |
+| 開けたパックに NEW が1枚もない | めくる→次のパック→開封が自動で続く。NEW の入ったパックが出たら止まり、手で進める |
+| 自動の途中で右上の「止める」 | パックのホームに戻る（めくっていたパックの中身は図鑑・ポイントに入っている） |
+
+- 配置の根拠：親指の届きやすい右下に主ボタンを1つだけ（56px 以上）。戻る・スキップ・止めるは、連打する場所から遠い上側（押せる範囲 48px 以上）。スワイプの操作には必ずボタンの代わりを付ける。
+
+### 実装（触るのは `app/src/main/assets/pack/index.html` だけ。ponytail full：新しい部品・設定・ライブラリを足さない）
+
+1. `.next`：`.pill` に足すクラス。`position:absolute; right:20px; bottom:92px; width:150px; height:60px; z-index:20`（文字は縦中央）。各画面の `.vw` 直下に1つだけ置く。
+   - home「開封する」(toCut)。弾の名前と未開封の数は左寄せにし、ボタンと重ねない。
+   - cut「開封」→ `finish`。reveal「次へ」→ カードのタップと同じ処理。result「次へ」(toRegister)。`.res` は下に余白を取り、ボタンと重ねない。
+   - register「登録」→ 上スワイプと同じ `go`（`busy` で二重に動かさない）。全部登録したら「次のパック」(nextPack)、未開封が0なら「ホームへ」(home)。文言「上にスワイプで登録」は消す。
+   - 達成のモーダルの「次へ」も `.next` にして `.modal` 直下に置く。
+2. `.skip` は上側へ。戻る＝左上、スキップ＝右上。押せる範囲は 48px 以上。
+3. 連打のガード：`screenEl` の capture 段階の click で、前のタップから 700ms 未満かつ `[data-detail]` か `.navbar` へのタップなら止める。dex の画面と詳細を開いている間は対象外。
+4. 自動：`openPack` で `state.auto = 'new' が1枚もない`。
+   - reveal：auto のときめくり終わって 600ms で次のカードへ。最後のカードの次は、結果を出さず `nextPack`。スキップの代わりに「止める」(home)。
+   - cut：auto のとき 500ms で `finish`。
+   - `nextPack`：未開封があれば cut、なければ home（`auto=false`）。`home` でも `auto=false`。
+5. タイマーは1つの変数（めくる・次のカード・cut の開封・`openPack`）にまとめ、`act` と bind のたびに `clearTimeout`。描き直しで2重に動かさない。
+6. `flip` の途中で画面を離れても壊れないようにする：演出の await を try で包み、終わりに必ず `FLIPPING=false`。画面・パック・カードが変わっていたら何も描かずに抜ける。`openPack` も cut の画面にいるときだけ動く。
+
+### レビュー基準
+
+- `./gradlew testDebugUnitTest assembleDebug` が通る。差分は `index.html` だけ。
+- 親がブラウザで実コードを動かし確かめる：①右下だけを連打して NEW 入りパックを最後まで進められ、詳細が開かない ②NEW なしが続くと操作なしで連続開封し、NEW で止まる ③未開封0で home に戻る ④自動・めくり演出の途中で「止める」を押してもエラーが出ず、勝手に開封されない ⑤ボタンの位置が全画面で同じ。
