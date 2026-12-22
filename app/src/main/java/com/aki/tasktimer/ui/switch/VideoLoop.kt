@@ -12,6 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.aki.tasktimer.data.video.isContentRef
 import java.io.File
 
 /**
@@ -37,8 +38,9 @@ fun VideoLoop(path: String, modifier: Modifier = Modifier) {
         onDispose { player.release() }
     }
     DisposableEffect(player, path) {
+        val uri = if (isContentRef(path)) Uri.parse(path) else Uri.fromFile(File(path))
         player.setVideoTextureView(textureView)
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+        player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
         player.play()
         onDispose {

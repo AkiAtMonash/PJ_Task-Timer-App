@@ -29,6 +29,12 @@ class TaskTimerApp : Application() {
             // 期限がすでに過ぎていれば OS が即座に鳴らす（非常口で閉じた分は受信側で弾く）。
             runCatching { container.sessionRepository.rescheduleDeadline() }
 
+            // アプリ専用の場所にある今までの動画を、ギャラリーで見えるムービーへ移す。
+            runCatching {
+                val repository = container.sessionRepository
+                container.videoStore.migrateLegacy(repository.getVideoPaths(), repository::replaceVideoPath)
+            }
+
             // 録画中にプロセスが死んだときなど、DB から参照されていない動画を掃除する。
             runCatching {
                 val referenced = container.sessionRepository.getVideoPaths().toSet()
