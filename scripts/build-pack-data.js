@@ -13,8 +13,8 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const CWEBP = "/opt/homebrew/bin/cwebp";
 
 const DEFAULTS = {
-  catalog: "/Users/from20261118/Desktop/PJ_buddyfight-app/cards-pre100.json",
-  images: "/Users/from20261118/Desktop/PJ_buddyfight-app/public/cardImages/jp",
+  catalog: "/Users/from20261118/dev/PJ_BudyFight/cards-pre100.json",
+  images: "/Users/from20261118/dev/PJ_BudyFight/public/cardImages/jp",
   packDir: path.join(REPO_ROOT, "app/src/main/assets/pack"),
   distDir: "/Users/from20261118/dev/knowledge-base/PJ_task-timer-app/06_large/褒美パック見本/dist",
   quality: 85,
