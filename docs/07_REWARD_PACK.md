@@ -109,6 +109,7 @@ fun earnsPack(startedAt: Long, plannedMinutes: Int, finishPressedAt: Long, exten
    - reveal：auto のときめくり終わって 600ms で次のカードへ。最後のカードの次は、結果を出さず `nextPack`。スキップの代わりに「止める」(home)。
    - cut：auto のとき 500ms で `finish`。
    - `nextPack`：未開封があれば cut、なければ home（`auto=false`）。`home` でも `auto=false`。
+   - 自動の間は、めくり・次のカード・開封の待ちを3割縮める（2026-12-23 Aki「もう少しだけ早めて」）。レアの演出の長さは変えない。
 5. タイマーは1つの変数（めくる・次のカード・cut の開封・`openPack`）にまとめ、`act` と bind のたびに `clearTimeout`。描き直しで2重に動かさない。
 6. `flip` の途中で画面を離れても壊れないようにする：演出の await を try で包み、終わりに必ず `FLIPPING=false`。画面・パック・カードが変わっていたら何も描かずに抜ける。`openPack` も cut の画面にいるときだけ動く。
 

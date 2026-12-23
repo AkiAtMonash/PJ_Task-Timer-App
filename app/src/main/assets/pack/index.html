@@ -509,7 +509,9 @@ function render(){
 }
 /* めくる・次のカード・開封の予約はこの1つだけ。描き直しや画面の移動で二重に動かさない */
 let tm = 0;
-const later = (f, ms) => { clearTimeout(tm); tm = setTimeout(f, ms); };
+// 自動のときは待ち時間を3割縮める。手で進めるときの間は変えない
+const pace = ms => state.auto ? ms*.7 : ms;
+const later = (f, ms) => { clearTimeout(tm); tm = setTimeout(f, pace(ms)); };
 /* 連打の続きで、下に現れたカードやタブを開かない */
 let lastTap = -1e9;
 screenEl.addEventListener("click", e => {
@@ -733,7 +735,7 @@ function bindReveal(){
     try {
       if (go) await P.pre(L, big);
       if (go && P.shatter){ fl.style.transition="none"; fl.classList.add("up"); P.shatter(L, big); await wait(260); }
-      else { fl.classList.add("up"); await wait(600); }
+      else { fl.style.transitionDuration = pace(600)+"ms"; fl.classList.add("up"); await wait(pace(600)); }
     } catch(e) {}
     FLIPPING=false;
     if (!big.isConnected){ if (!dragging()) render(); return; }
