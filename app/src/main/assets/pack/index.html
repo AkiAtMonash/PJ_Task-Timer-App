@@ -510,7 +510,9 @@ function render(){
 /* めくる・次のカード・開封の予約はこの1つだけ。描き直しや画面の移動で二重に動かさない */
 let tm = 0;
 // 自動のときは待ち時間を3割縮める。手で進めるときの間は変えない
-const pace = ms => state.auto ? ms*.7 : ms;
+// めくる画面ではカードごとに決める：NEW でないカードは自動で流し、NEW で止める
+const running = () => state.screen==="reveal" ? state.cur.gains[state.idx].kind!=="new" : state.auto;
+const pace = ms => running() ? ms*.7 : ms;
 const later = (f, ms) => { clearTimeout(tm); tm = setTimeout(f, pace(ms)); };
 /* カードを押している間は自動で進めない。めくれた瞬間に描き直されて押した要素が消えても続くよう、画面の外側で覚える */
 let held = false, resume = () => {};
@@ -745,7 +747,7 @@ function bindReveal(){
     state.flipped=true; state.noIn=true; render();
     if (L) (go ? P.post(L, $("#big")) : flash(.5, 300)); };
   const tap = () => { if (busy) return; if (hidden){ flip(); return; } busy=true; nextCard(); };
-  const auto = () => { if (state.auto && state.flipped && !busy) later(tap, 600); };
+  const auto = () => { if (running() && state.flipped && !busy) later(tap, 600); };
   resume = auto;
   $("#go").onclick = tap;
   if (hidden) later(flip, 380); else if (!held) auto();
