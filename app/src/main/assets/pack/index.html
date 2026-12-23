@@ -218,16 +218,16 @@
   :root{
     --pw-home:min(78vw, calc((100vh - 264px) / 1.99));
     --ph-home:calc(var(--pw-home) * 338 / 170);
-    --pw-cut:min(78vw, calc((100vh - 122px) / 1.99));
+    --pw-cut:min(78vw, calc((100vh - 232px) / 1.99));
     --ph-cut:calc(var(--pw-cut) * 338 / 170);
-    --cw:min(80vw, calc((100vh - 170px) / 1.3976));
+    --cw:min(80vw, calc((100vh - 212px) / 1.3976));
   }
   .home-top{position:relative;z-index:5}
   .pack-area{justify-content:flex-start;padding-top:50px;gap:2px}
   .pack-area .setname{margin-top:0;line-height:1.2}
   .pack-area .count{line-height:1.2}
   .pack-area .pack{width:var(--pw-home);height:var(--ph-home)}
-  .cut-view{justify-content:center;padding-bottom:78px}
+  .cut-view{justify-content:center;padding-bottom:160px}
   .cut-view .cut-title{margin-top:0}
   .cut-view .cutwrap{width:var(--pw-cut);height:var(--ph-cut);margin:14px auto 0}
   .cutwrap .pack{width:var(--pw-cut);height:var(--ph-cut)}
@@ -235,6 +235,14 @@
   .bottomhalf .pack{top:calc(var(--ph-cut) * -0.12);height:var(--ph-cut)}
   .opened .lid{transform:translate(calc(var(--pw-cut) * .35),calc(var(--ph-cut) * -.4)) rotate(24deg)}
   .opened .bottomhalf{transform:translateY(calc(var(--ph-cut) * 1.05))}
+  /* 連打しても押し間違えないよう、主ボタンは全画面で同じ右下、抜けるボタンは遠い上側に置く */
+  .next{position:absolute;right:20px;bottom:92px;width:150px;height:60px;padding:0;line-height:60px;font-size:16px;z-index:20}
+  .packinfo{align-self:stretch;padding:0 180px 0 20px}
+  .skip{top:4px;bottom:auto;right:12px;min-width:48px;min-height:48px;justify-content:center}
+  .skip.l{right:auto;left:12px}
+  .rv-stage{padding-bottom:160px}
+  .res{padding-bottom:170px}
+  .reg-dock{padding-right:170px}
   .bigcard{width:var(--cw);height:calc(var(--cw) * 464 / 332)}
   .bigcard.out{transform:translateX(calc(var(--cw) * -1.3)) rotate(-14deg)}
 </style>
@@ -345,9 +353,9 @@ function home(){
           ${n>2?`<div class="stack s2">${packEl(state.packs[2])}</div>`:""}${n>1?`<div class="stack">${packEl(state.packs[1])}</div>`:""}
           ${packEl(pid)}
         </div>
-        <div class="setname">${short(PROD[pid])}</div>
-        <div class="count">未開封 ${n}パック</div>
-        <button class="pill" data-act="toCut">開封する</button>`
+        <div class="packinfo"><div class="setname">${short(PROD[pid])}</div>
+        <div class="count">未開封 ${n}パック</div></div>
+        <button class="pill next" data-act="toCut">開封する</button>`
       : `<div style="width:var(--pw-home);height:var(--ph-home);border-radius:10px;border:2px dashed rgba(120,140,170,.35);display:grid;place-items:center;color:var(--sub);font-size:12px;text-align:center;padding:20px">次のタスクを終えると届く</div>`}
     </div>
     ${navbar("home")}</div>`;
@@ -361,7 +369,8 @@ function cut(){
       <div class="lid">${packEl(pid)}</div>
       <div class="cutline"><i id="cutfill"></i><span class="runner"></span></div>
     </div>
-    <button class="skip" data-act="home" style="left:20px;right:auto"><b>‹</b>戻る</button>
+    <button class="skip l" data-act="home"><b>‹</b>戻る</button>
+    <button class="pill next" id="go">開封</button>
   </div>`;
 }
 function reveal(){
@@ -380,7 +389,8 @@ function reveal(){
       </div>
       ${hidden ? `<div class="tapflip" aria-hidden="true" style="visibility:hidden;height:15px"></div>` : `${g.kind==="pt"?`<div class="dup">ポイント +1</div>`:g.kind==="copy"?`<div class="dup" style="color:var(--sub)">${g.n}枚目</div>`:""}`}
     </div>
-    <button class="skip" data-act="toResult"><b>⏩</b>スキップ</button>
+    ${state.auto ? `<button class="skip" data-act="home"><b>■</b>止める</button>` : `<button class="skip" data-act="toResult"><b>⏩</b>スキップ</button>`}
+    <button class="pill next" id="go">次へ</button>
   </div>`;
 }
 function result(){
@@ -392,8 +402,8 @@ function result(){
       <div class="glass gain"><h4>交換ポイント</h4>
         ${["A","B","C"].map(t=>`<div class="grow"><div class="ic">${TIERNAME[t]}</div><div class="bar"><i style="width:${Math.min(100,state.pts[t]/COST*100)}%"></i></div><em>${state.pts[t]}</em><span class="plus">${add[t]?`+${add[t]}`:""}</span></div>`).join("")}
       </div>
-      <button class="pill" data-act="toRegister" style="margin-bottom:24px">次へ</button>
-    </div></div>`;
+    </div>
+    <button class="pill next" data-act="toRegister">次へ</button></div>`;
 }
 function dexGrid(pid){
   const pending = state.screen==="register" ? state.reg.slice(state.regIdx) : [];
@@ -408,9 +418,8 @@ function dexHead(pid){
 }
 function dockInner(){
   const left = state.reg.length - state.regIdx, c = BYNO[state.reg[state.regIdx]];
-  return left ? `<div class="bubble">上にスワイプで登録</div>
-        <div class="card regcard" id="regcard">${cimg(c)}</div><div class="regleft">あと ${left} 枚</div>`
-      : `<div class="bubble">登録しました</div><button class="pill" data-act="home">ホームへ</button>`;
+  return left ? `<div class="card regcard" id="regcard">${cimg(c)}</div><div class="regleft">あと ${left} 枚</div><button class="pill next" id="go">登録</button>`
+      : `<div class="bubble">登録しました</div><button class="pill next" data-act="nextPack">${state.packs.length?"次のパック":"ホームへ"}</button>`;
 }
 function register(){
   const pid = state.cur.pid, left = state.reg.length - state.regIdx, c = BYNO[state.reg[state.regIdx]];
@@ -422,7 +431,7 @@ function register(){
       <div class="banner" style="--cover:url(${PROD[pid].cover})"></div>
       <div style="font-size:12px;color:var(--sub)">図鑑登録数 ${state.milestoneHave} / ${SETCARDS[pid].length}</div>
       <div class="bar" style="width:200px;flex:none"><i style="width:${state.milestoneHave/SETCARDS[pid].length*100}%"></i></div>
-      <button class="pill" data-act="closeMilestone">次へ</button></div></div>` : ""}
+      </div><button class="pill next" data-act="closeMilestone">次へ</button></div>` : ""}
   </div>`;
 }
 function dex(){
@@ -498,8 +507,24 @@ function render(){
   if (s==="reveal") bindReveal();
   if (s==="register") bindRegister();
 }
+/* めくる・次のカード・開封の予約はこの1つだけ。描き直しや画面の移動で二重に動かさない */
+let tm = 0;
+// 自動のときは待ち時間を3割縮める。手で進めるときの間は変えない
+const pace = ms => state.auto ? ms*.7 : ms;
+const later = (f, ms) => { clearTimeout(tm); tm = setTimeout(f, pace(ms)); };
+/* カードを押している間は自動で進めない。めくれた瞬間に描き直されて押した要素が消えても続くよう、画面の外側で覚える */
+let held = false, resume = () => {};
+for (const t of ["pointerup","pointercancel"]) addEventListener(t, () => { if (!held) return; held=false; if (state.screen==="reveal") resume(); });
+/* 連打の続きで、下に現れたカードやタブを開かない */
+let lastTap = -1e9;
+screenEl.addEventListener("click", e => {
+  const rapid = e.timeStamp - lastTap < 700; lastTap = e.timeStamp;
+  if (rapid && state.screen!=="dex" && !state.detail && e.target.closest("[data-detail],.navbar")) e.stopPropagation();
+}, true);
 function act(a){
-  if (a==="home"){ state.screen="home"; state.milestone=null; state.popNo=null; }
+  clearTimeout(tm);
+  if (a==="nextPack") a = state.packs.length ? "toCut" : "home";
+  if (a==="home"){ state.screen="home"; state.auto=false; state.milestone=null; state.popNo=null; }
   if (a==="dex"){ state.screen="dex"; state.popNo=null; }
   if (a==="toCut"){ if (state.packs.length) state.screen="cut"; }
   if (a==="toResult"){ state.screen="result"; }
@@ -515,21 +540,24 @@ function act(a){
   render();
 }
 function openPack(){
+  if (state.screen!=="cut") return;
   const pid = state.packs.shift(), cards = rollPack(pid);
-  state.opened.add(pid); state.cur = {pid, cards, gains: cards.map(gain)}; state.idx=0; state.flipped=false; state.dexSet=pid; state.screen="reveal";
+  state.opened.add(pid); state.cur = {pid, cards, gains: cards.map(gain)}; state.auto = !state.cur.gains.some(g=>g.kind==="new"); state.idx=0; state.flipped=false; state.dexSet=pid; state.screen="reveal";
   persist(); render();
 }
 function bindCut(){
   const wrap = $("#cutwrap"), fill = $("#cutfill"); let x0=null, done=false;
-  const finish = () => { if (done) return; done=true; fill.style.transition="width .3s"; fill.style.width="100%"; setTimeout(()=>wrap.classList.add("opened"),250); setTimeout(openPack, 1000); };
+  const finish = () => { if (done) return; done=true; fill.style.transition="width .3s"; fill.style.width="100%"; setTimeout(()=>wrap.classList.add("opened"),250); later(openPack, 1000); };
+  $("#go").onclick = finish;
+  if (state.auto) later(finish, 500);
   wrap.onpointerdown = e => { x0 = e.clientX; wrap.setPointerCapture(e.pointerId); };
   wrap.onpointermove = e => { if (x0===null||done) return; const r = Math.max(0, e.clientX - x0) / wrap.getBoundingClientRect().width; fill.style.width = Math.min(100,r*100)+"%"; if (r>.7) finish(); };
   wrap.onpointerup = e => { const moved = x0!==null && Math.abs(e.clientX-x0) > 8; x0=null; if (!moved) finish(); else if (!done) fill.style.width="0"; };
 }
 function nextCard(){
   fxClear();
-  const big = $("#big"); big.classList.remove("in"); big.classList.add("out");
-  setTimeout(()=>{ if (state.idx < state.cur.cards.length-1){ state.idx++; state.flipped=false; state.noIn=false; render(); } else { state.screen="result"; render(); } }, 260);
+  const big = $("#big"), last = state.idx >= state.cur.cards.length-1; big.classList.remove("in"); big.classList.add("out");
+  later(()=>{ if (!last){ state.idx++; state.flipped=false; state.noIn=false; render(); } else act(state.auto ? "nextPack" : "toResult"); }, 260);
 }
 /* ---- めくり演出（A 光の溜め / B 割れる裏面 / C 光の柱） ---- */
 const LV = {"レア":1,"ガチレア":2,"超ガチレア":3,"究極レア":4,"バディレア":5};
@@ -706,17 +734,25 @@ function bindReveal(){
   const c = state.cur.cards[state.idx], hidden = !state.flipped, rareC = TIER[c.r]==="C";
   const flip = async () => { if (busy) return; busy=true; FLIPPING=true; big.querySelector(".aura")?.remove();
     const L = LV[c.r]||0, P = FX[FXV], fl = big.querySelector(".flipper"), go = L && !REDUCE;
-    if (go) await P.pre(L, big);
-    if (go && P.shatter){ fl.style.transition="none"; fl.classList.add("up"); P.shatter(L, big); await wait(260); }
-    else { fl.classList.add("up"); await wait(600); }
-    FLIPPING=false; state.flipped=true; state.noIn=true; render();
+    // 途中で画面を離れると演出が打ち切られて例外になるので、受け止めて必ず FLIPPING を戻す
+    try {
+      if (go) await P.pre(L, big);
+      if (go && P.shatter){ fl.style.transition="none"; fl.classList.add("up"); P.shatter(L, big); await wait(260); }
+      else { fl.style.transitionDuration = pace(600)+"ms"; fl.classList.add("up"); await wait(pace(600)); }
+    } catch(e) {}
+    FLIPPING=false;
+    if (!big.isConnected){ if (!dragging()) render(); return; }
+    state.flipped=true; state.noIn=true; render();
     if (L) (go ? P.post(L, $("#big")) : flash(.5, 300)); };
-  if (hidden) setTimeout(flip, 380);
-  st.onpointerdown = e => { x0=e.clientX; dx=0; big.style.transition="none"; st.setPointerCapture(e.pointerId); };
+  const tap = () => { if (busy) return; if (hidden){ flip(); return; } busy=true; nextCard(); };
+  const auto = () => { if (state.auto && state.flipped && !busy) later(tap, 600); };
+  resume = auto;
+  $("#go").onclick = tap;
+  if (hidden) later(flip, 380); else if (!held) auto();
+  st.onpointerdown = e => { held=true; if (!hidden && !busy) clearTimeout(tm); x0=e.clientX; dx=0; big.style.transition="none"; st.setPointerCapture(e.pointerId); };
   st.onpointermove = e => { if (x0===null) return; dx=(e.clientX-x0)/zoomNow(); if (!hidden) big.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`; };
-  st.onpointerup = () => { if (x0===null || busy) return; x0=null; busy=true; big.style.transition=""; big.style.transform="";
-    if (hidden){ busy=false; flip(); return; }
-    nextCard(); };
+  st.onpointercancel = () => { x0=null; big.style.transition=""; big.style.transform=""; };
+  st.onpointerup = () => { if (x0===null || busy) return; x0=null; held=false; big.style.transition=""; big.style.transform=""; tap(); };
 }
 function bindRegister(){
   const dock = $("#dock"), card = $("#regcard"); let y0=null, busy=false;
@@ -748,7 +784,8 @@ function bindRegister(){
       bindRegister(); }, 420);
     }, wait0);
   };
-  dock.onpointerdown = e => { if (e.target.closest("[data-act]")) return; y0=e.clientY; card.style.transition="none"; dock.setPointerCapture(e.pointerId); };
+  $("#go").onclick = () => { if (busy) return; busy=true; go(); };
+  dock.onpointerdown = e => { if (e.target.closest("button")) return; y0=e.clientY; card.style.transition="none"; dock.setPointerCapture(e.pointerId); };
   dock.onpointermove = e => { if (y0===null) return; card.style.transform=`translateY(${Math.min(0,(e.clientY-y0)/zoomNow())}px)`; };
   dock.onpointerup = () => { if (y0===null || busy) return; y0=null; busy=true; card.style.transition=""; card.style.transform=""; go(); };
 }
