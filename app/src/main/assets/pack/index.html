@@ -512,6 +512,9 @@ let tm = 0;
 // 自動のときは待ち時間を3割縮める。手で進めるときの間は変えない
 const pace = ms => state.auto ? ms*.7 : ms;
 const later = (f, ms) => { clearTimeout(tm); tm = setTimeout(f, pace(ms)); };
+/* カードを押している間は自動で進めない。めくれた瞬間に描き直されて押した要素が消えても続くよう、画面の外側で覚える */
+let held = false, resume = () => {};
+for (const t of ["pointerup","pointercancel"]) addEventListener(t, () => { if (!held) return; held=false; if (state.screen==="reveal") resume(); });
 /* 連打の続きで、下に現れたカードやタブを開かない */
 let lastTap = -1e9;
 screenEl.addEventListener("click", e => {
@@ -742,11 +745,14 @@ function bindReveal(){
     state.flipped=true; state.noIn=true; render();
     if (L) (go ? P.post(L, $("#big")) : flash(.5, 300)); };
   const tap = () => { if (busy) return; if (hidden){ flip(); return; } busy=true; nextCard(); };
+  const auto = () => { if (state.auto && state.flipped && !busy) later(tap, 600); };
+  resume = auto;
   $("#go").onclick = tap;
-  if (hidden) later(flip, 380); else if (state.auto) later(tap, 600);
-  st.onpointerdown = e => { x0=e.clientX; dx=0; big.style.transition="none"; st.setPointerCapture(e.pointerId); };
+  if (hidden) later(flip, 380); else if (!held) auto();
+  st.onpointerdown = e => { held=true; if (!hidden && !busy) clearTimeout(tm); x0=e.clientX; dx=0; big.style.transition="none"; st.setPointerCapture(e.pointerId); };
   st.onpointermove = e => { if (x0===null) return; dx=(e.clientX-x0)/zoomNow(); if (!hidden) big.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`; };
-  st.onpointerup = () => { if (x0===null || busy) return; x0=null; big.style.transition=""; big.style.transform=""; tap(); };
+  st.onpointercancel = () => { x0=null; big.style.transition=""; big.style.transform=""; };
+  st.onpointerup = () => { if (x0===null || busy) return; x0=null; held=false; big.style.transition=""; big.style.transform=""; tap(); };
 }
 function bindRegister(){
   const dock = $("#dock"), card = $("#regcard"); let y0=null, busy=false;
