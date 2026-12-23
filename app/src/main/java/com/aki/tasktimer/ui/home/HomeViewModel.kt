@@ -91,13 +91,13 @@ class HomeViewModel(
         sessionRepository.observeRunningSession(),
         sessionRepository.observeLastFinishedSession(),
         ticker,
-        payments,
-    ) { running, lastFinished, now, pay ->
+        payments, paymentRepository.latest,
+    ) { running, lastFinished, now, pay, latest ->
         HomeUiState(
             runningSession = running,
             lastFinishedSession = lastFinished,
             now = now,
-            payments = pay,
+            payments = if (latest != null && latest.fetchedAt > (pay.data?.fetchedAt ?: 0)) PaymentPanelState(latest, false) else pay,
         )
     }.stateIn(
         scope = viewModelScope,

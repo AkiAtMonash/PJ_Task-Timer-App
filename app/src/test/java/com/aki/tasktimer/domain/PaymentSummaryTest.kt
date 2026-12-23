@@ -117,4 +117,18 @@ class PaymentSummaryTest {
         assertEquals(null, s.repayDate)
         assertEquals(null, s.repayDaysLeft)
     }
+
+    @Test fun shareKeepsOriginalAndZeroCanBeReopened() {
+        val s = PaymentSummaryRules.parse(JSONObject("""
+            {"waku":2000,"today_payments":[
+              {"id":"a","original":3000,"amount":1000,"category":"外食"},
+              {"id":"r","amount":2000,"kind":"receive"}],
+              "daily":[{"day":1,"items":[{"id":"b","amount":0,"original":150000}]}]}
+        """))
+        assertEquals(3000, s.todayPayments.first().original)
+        assertEquals(0.5f, PaymentSummaryRules.ringSegments(s).single().second.endInclusive)
+        assertTrue(!s.todayPayments.last().editable)
+        assertTrue(s.daily.single().items.single().editable)
+        assertTrue(!PaymentSummaryRules.parse(JSONObject(json)).todayPayments.first().editable)
+    }
 }

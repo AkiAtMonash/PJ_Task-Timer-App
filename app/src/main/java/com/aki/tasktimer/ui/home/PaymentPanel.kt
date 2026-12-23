@@ -343,7 +343,7 @@ private fun DrawScope.drawPortrait(img: ImageBitmap, c: Offset, radius: Float) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend(s: PaymentSummary) {
-    val used = s.todayPayments.filter { it.kind == "spend" }.map { it.category }.distinct()
+    val used = s.todayPayments.filter { it.kind == "spend" && it.amount > 0 }.map { it.category }.distinct()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         used.forEach { cat ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -431,7 +431,7 @@ private fun LastPayment(s: PaymentSummary, staleAt: Long?) {
         }
         Text(last.time, color = OnInkMuted, style = MonoLabel)
         Spacer(Modifier.width(10.dp))
-        Text(yen(last.amount), color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
+        Text((if (last.kind == "receive") "+" else "") + yen(last.original), color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(10.dp))
         // 店名は切らずに折り返す（ADR 0003）。
         Text(last.merchant + at, color = OnInkMuted, fontSize = 12.sp)
@@ -661,9 +661,15 @@ private fun StepButton(label: String, onClick: () -> Unit) {
 
 /** 明細のシート：上の数字（小銭と今月の決済）、積み上げ棒と小銭の線、押した日の決済、今日の決済。 */
 @Composable
-private fun PaymentSheet(s: PaymentSummary) {
+internal fun PaymentSheet(s: PaymentSummary, initialId: String? = null) {
+    var editing by remember(s.today, initialId) { mutableStateOf(initialId) }
+    val item = editing?.let { id -> s.daily.firstNotNullOfOrNull { day -> day.items.find { it.id == id && it.editable } } }
+    if (item != null) {
+        ShareEditor(item, s.kozeni) { editing = null }
+    }
+
     // グラフで押した日。null なら何も出さない（見本 payments-trend.html と同じ）。
-    var selected by remember(s) { mutableStateOf<Int?>(null) }
+    var selected by remember(s.today) { mutableStateOf<Int?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -701,6 +707,7 @@ private fun PaymentSheet(s: PaymentSummary) {
                     month = s.today.take(7).substring(5).toIntOrNull() ?: 0,
                     day = day,
                     items = d.items,
+                    onEdit = { editing = it.id },
                     onClose = { selected = null },
                 )
             }
@@ -717,23 +724,7 @@ private fun PaymentSheet(s: PaymentSummary) {
             Text("まだありません", color = OnInkMuted, fontSize = 13.sp)
         }
         shown.asReversed().forEach { p ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            ) {
-                Text(p.time, color = OnInkMuted, style = MonoLabel)
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(p.category)))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    p.merchant + if (p.kind == "receive") "（受取）" else "",
-                    color = Color(0xFFCCCCCC), fontSize = 12.5.sp, modifier = Modifier.weight(1f),
-                )
-                Text(
-                    (if (p.kind == "receive") "+" else "") + yen(p.amount),
-                    color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                )
-            }
+            PaymentRow(p) { editing = it.id }
         }
     }
 }
@@ -906,7 +897,7 @@ private fun StackedChart(
 
 /** グラフで押した日の決済。見本（payments-trend.html）の日ごとの箱に合わせる。 */
 @Composable
-private fun DayBox(month: Int, day: Int, items: List<PaymentItem>, onClose: () -> Unit) {
+private fun DayBox(month: Int, day: Int, items: List<PaymentItem>, onEdit: (PaymentItem) -> Unit, onClose: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$month/$day の決済", color = OnInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -928,19 +919,30 @@ private fun DayBox(month: Int, day: Int, items: List<PaymentItem>, onClose: () -
             Text("決済はありません", color = OnInkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp))
         }
         items.forEach { p ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-            ) {
-                Text(p.time, color = OnInkMuted, style = MonoLabel)
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(p.category)))
-                Spacer(Modifier.width(6.dp))
-                Text(p.merchant, color = Color(0xFFCCCCCC), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                Text(
-                    yen(p.amount), color = OnInk, fontSize = 13.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                )
-            }
+            PaymentRow(p) { onEdit(it) }
         }
+    }
+}
+
+@Composable
+private fun PaymentRow(p: PaymentItem, edit: (PaymentItem) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = p.editable) { edit(p) }.padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(p.time, color = OnInkMuted, style = MonoLabel)
+        Box(Modifier.size(7.dp).clip(CircleShape).background(categoryColor(p.category)))
+        Text(p.merchant, Modifier.weight(1f), color = OnInk, fontSize = 13.sp)
+        Column(horizontalAlignment = Alignment.End) {
+            Text((if (p.kind == "receive") "+" else "") + yen(p.original), color = OnInk, fontFamily = Mono)
+            val label = when {
+                p.kind == "receive" -> "受取・反映なし"
+                p.amount == 0 -> "予算外"
+                p.amount != p.original -> "自分の分 ${yen(p.amount)}"
+                else -> null
+            }
+            if (label != null) Text(label, color = Color(0xFFA6EED6), fontSize = 12.sp)
+        }
+        if (p.editable) Text("›", color = OnInkMuted)
     }
 }

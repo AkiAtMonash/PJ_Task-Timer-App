@@ -36,8 +36,8 @@ data class PaymentSummary(
     val laps: Float get() = if (waku <= 0) 0f else todaySpent.toFloat() / waku
 }
 
-/** kind: "spend"（枠と比べる支出）・"fixed"（固定費。比べない）・"receive"（受取。支出から引く） */
-data class TodayPayment(val time: String, val merchant: String, val amount: Int, val category: String, val kind: String)
+/** kind: "spend"（枠と比べる支出）・"fixed"（固定費。比べない）・"receive"（受取。小銭に加算しない） */
+typealias TodayPayment = PaymentItem
 
 /**
  * 1日の棒。byCategory は固定費を除いた支出のカテゴリ別の額（送金は「送金」）。
@@ -53,7 +53,12 @@ data class DayDelta(
 )
 
 /** 棒を押したときに出す、その日の決済1件。 */
-data class PaymentItem(val time: String, val merchant: String, val amount: Int, val category: String)
+data class PaymentItem(
+    val time: String, val merchant: String, val amount: Int, val category: String,
+    val kind: String = "spend", val id: String = "", val original: Int = amount,
+) {
+    val editable get() = kind == "spend" && id.isNotBlank() && original > 0
+}
 
 object PaymentSummaryRules {
 
@@ -74,6 +79,7 @@ object PaymentSummaryRules {
                     time = o.optString("time"),
                     merchant = o.optString("merchant"),
                     amount = o.optInt("amount"),
+                    id = o.optString("id"), original = o.optInt("original", o.optInt("amount")),
                     category = o.optString("category").ifBlank { "その他" },
                     kind = o.optString("kind").ifBlank { "spend" },
                 )
@@ -97,6 +103,7 @@ object PaymentSummaryRules {
                             time = item.optString("time"),
                             merchant = item.optString("merchant"),
                             amount = item.optInt("amount"),
+                            id = item.optString("id"), original = item.optInt("original", item.optInt("amount")),
                             category = item.optString("category").ifBlank { "その他" },
                         )
                     },
