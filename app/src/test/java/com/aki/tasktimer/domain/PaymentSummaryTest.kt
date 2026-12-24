@@ -131,4 +131,19 @@ class PaymentSummaryTest {
         assertTrue(s.daily.single().items.single().editable)
         assertTrue(!PaymentSummaryRules.parse(JSONObject(json)).todayPayments.first().editable)
     }
+
+    @Test fun specialExpenseSeparatesTheAdvanceFromPreparedMoney() {
+        val s = PaymentSummaryRules.parse(JSONObject("""
+          {"daily":[{"day":12,"items":[{"id":"t","original":150000,"amount":0,"own":75000,"funds":50000}]}],
+           "allocation":{"month":"2026-12","cash":18000,"ready":true,
+             "items":[{"id":"t","merchant":"航空券","date":"2026-12-12","due":25000}]}}
+        """))
+        val p = s.daily.single().items.single()
+        assertEquals(75000, p.own)
+        assertEquals(50000, p.funds)
+        assertEquals(0, p.amount)
+        val plan = requireNotNull(s.allocation)
+        assertEquals(p.own - p.funds, plan.items.single().due)
+        assertTrue(plan.ready)
+    }
 }

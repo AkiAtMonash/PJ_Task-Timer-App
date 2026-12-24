@@ -25,6 +25,7 @@ data class PaymentSummary(
     val repayDate: String? = null,
     /** 今日からゼロに戻る日まで何日か。今日なら 0、届かないときは null */
     val repayDaysLeft: Int? = null,
+    val allocation: Allocation? = null,
 ) {
     /** 1日の枠のうち今日あと使える額。マイナスなら超過。 */
     val left: Int get() = waku - todaySpent
@@ -56,9 +57,13 @@ data class DayDelta(
 data class PaymentItem(
     val time: String, val merchant: String, val amount: Int, val category: String,
     val kind: String = "spend", val id: String = "", val original: Int = amount,
+    val own: Int = amount, val funds: Int = 0,
 ) {
     val editable get() = kind == "spend" && id.isNotBlank() && original > 0
 }
+
+data class Due(val id: String, val merchant: String, val date: String, val due: Int)
+data class Allocation(val month: String, val cash: Int, val ready: Boolean, val items: List<Due>)
 
 object PaymentSummaryRules {
 
@@ -80,6 +85,7 @@ object PaymentSummaryRules {
                     merchant = o.optString("merchant"),
                     amount = o.optInt("amount"),
                     id = o.optString("id"), original = o.optInt("original", o.optInt("amount")),
+                    own = o.optInt("own", o.optInt("amount")), funds = o.optInt("funds"),
                     category = o.optString("category").ifBlank { "その他" },
                     kind = o.optString("kind").ifBlank { "spend" },
                 )
@@ -104,12 +110,21 @@ object PaymentSummaryRules {
                             merchant = item.optString("merchant"),
                             amount = item.optInt("amount"),
                             id = item.optString("id"), original = item.optInt("original", item.optInt("amount")),
+                            own = item.optInt("own", item.optInt("amount")), funds = item.optInt("funds"),
                             category = item.optString("category").ifBlank { "その他" },
                         )
                     },
                 )
             },
             monthSpent = s.optInt("month_spent"),
+            allocation = s.optJSONObject("allocation")?.let { plan ->
+                val rows = plan.getJSONArray("items")
+                Allocation(plan.getString("month"), plan.getInt("cash"), plan.getBoolean("ready"),
+                    List(rows.length()) { i ->
+                        val row = rows.getJSONObject(i)
+                        Due(row.getString("id"), row.getString("merchant"), row.getString("date"), row.getInt("due"))
+                    })
+            },
             plans = s.optJSONObject("plans")?.let { o ->
                 o.keys().asSequence().mapNotNull { k -> k.toIntOrNull() }
                     .associateWith { d -> o.optInt(d.toString()) }

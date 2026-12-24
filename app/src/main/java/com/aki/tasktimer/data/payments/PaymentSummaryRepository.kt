@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.aki.tasktimer.domain.PaymentItem
+import com.aki.tasktimer.domain.Allocation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -62,19 +63,32 @@ class PaymentSummaryRepository(
 
     suspend fun refresh(now: Long = System.currentTimeMillis()) = fetch(now, null)
 
-    suspend fun saveShare(item: PaymentItem, amount: Int): Boolean {
-        if (!item.editable || amount !in 0..item.original) return false
+    suspend fun saveShare(item: PaymentItem, own: Int, funds: Int?): Boolean {
+        if (!item.editable || own !in 1..item.original || (funds != null && funds !in 0..own)) return false
+        val amount = if (funds == null) own else 0
         val body = JSONObject().put("id", item.id).put("amount", amount).put("original", item.original)
+            .put("own", own).put("funds", funds ?: 0)
         val saved = fetch(System.currentTimeMillis(), body) ?: return false
-        return saved.summary.daily.any { day -> day.items.any { it.id == item.id && it.amount == amount } }
+        return saved.summary.daily.any { day -> day.items.any { it.id == item.id && it.amount == amount && it.own == own && it.funds == (funds ?: 0) } }
     }
 
-    private suspend fun fetch(now: Long, body: JSONObject?): CachedPaymentSummary? = lock.withLock {
+    suspend fun allocate(plan: Allocation, values: List<Int>): Boolean {
+        if (!plan.ready || values.size != plan.items.size || values.sumOf { it.toLong() } > plan.cash) return false
+        val choices = org.json.JSONArray()
+        plan.items.forEachIndexed { i, item ->
+            if (values[i] !in 0..item.due) return false
+            choices.put(JSONObject().put("id", item.id).put("amount", values[i]))
+        }
+        val body = JSONObject().put("month", plan.month).put("choices", choices)
+        return fetch(System.currentTimeMillis(), body, "allocate") != null
+    }
+
+    private suspend fun fetch(now: Long, body: JSONObject?, path: String = "share"): CachedPaymentSummary? = lock.withLock {
         withContext(Dispatchers.IO) {
             val key = secret()?.takeIf { D1Api.isValidSecret(it) } ?: return@withContext null
             val request = Request.Builder().header("X-Webhook-Secret", key).apply {
                 if (body == null) url("$baseUrl/payments/summary")
-                else url("$baseUrl/payments/share").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                else url("$baseUrl/payments/$path").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             }.build()
             try {
                 client.newCall(request).execute().use { res ->

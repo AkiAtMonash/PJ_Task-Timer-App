@@ -665,7 +665,7 @@ internal fun PaymentSheet(s: PaymentSummary, initialId: String? = null) {
     var editing by remember(s.today, initialId) { mutableStateOf(initialId) }
     val item = editing?.let { id -> s.daily.firstNotNullOfOrNull { day -> day.items.find { it.id == id && it.editable } } }
     if (item != null) {
-        ShareEditor(item, s.kozeni) { editing = null }
+        ShareEditor(item) { editing = null }
     }
 
     // グラフで押した日。null なら何も出さない（見本 payments-trend.html と同じ）。
@@ -693,6 +693,7 @@ internal fun PaymentSheet(s: PaymentSummary, initialId: String? = null) {
                 Text(yen(s.monthSpent), color = OnInk, fontSize = 14.sp, fontFamily = Mono, fontWeight = FontWeight.Bold)
             }
         }
+        s.allocation?.let { AllocationButton(it) }
         StackedChart(
             s,
             selectedDay = selected,
@@ -937,7 +938,7 @@ private fun PaymentRow(p: PaymentItem, edit: (PaymentItem) -> Unit) {
             Text((if (p.kind == "receive") "+" else "") + yen(p.original), color = OnInk, fontFamily = Mono)
             val label = when {
                 p.kind == "receive" -> "受取・反映なし"
-                p.amount == 0 -> "予算外"
+                p.amount == 0 -> "特別な支出　${yen(p.own)}"
                 p.amount != p.original -> "自分の分 ${yen(p.amount)}"
                 else -> null
             }
