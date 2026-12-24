@@ -99,12 +99,13 @@ private val CategoryColors = mapOf(
     "外食" to Color(0xFFE2726E),
     "日用品" to Color(0xFF69C08C),
     "趣味" to Color(0xFFA98BE0),
-    "その他" to Color(0xFF9AA0A6),
+    "その他" to Color(0xFF42C5B0),
+    "未分類" to Color(0xFF74797B),
     // 送金は「その他」と混ぜず、オレンジで分ける（2026-12-13 Aki の決定）。
     "送金" to Color(0xFFE8964B),
     "固定費" to Color(0xFF6E6E6E),
 )
-private fun categoryColor(name: String) = CategoryColors[name] ?: Color(0xFF9AA0A6)
+internal fun categoryColor(name: String) = CategoryColors[name] ?: Color(0xFF9AA0A6)
 
 private val Dim = Color(0xFF777777)
 private val Bright = Color(0xFFD8D8D8)
@@ -731,7 +732,8 @@ internal fun PaymentSheet(s: PaymentSummary, initialId: String? = null) {
 }
 
 /** 棒に積む順番。その月に無いカテゴリは凡例にも出さない。 */
-private val CategoryOrder = listOf("交通費", "買い食い", "外食", "日用品", "趣味", "その他", "送金")
+internal val ExpenseCategories = listOf("交通費", "買い食い", "外食", "日用品", "趣味", "その他")
+private val CategoryOrder = ExpenseCategories + listOf("未分類", "送金")
 
 private fun monthCategories(days: List<DayDelta>): List<String> {
     val totals = mutableMapOf<String, Int>()

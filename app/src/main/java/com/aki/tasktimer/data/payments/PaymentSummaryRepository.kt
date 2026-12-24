@@ -63,13 +63,19 @@ class PaymentSummaryRepository(
 
     suspend fun refresh(now: Long = System.currentTimeMillis()) = fetch(now, null)
 
-    suspend fun saveShare(item: PaymentItem, own: Int, funds: Int?): Boolean {
+    suspend fun saveShare(item: PaymentItem, own: Int, funds: Int?, category: String): Boolean {
         if (!item.editable || own !in 1..item.original || (funds != null && funds !in 0..own)) return false
         val amount = if (funds == null) own else 0
         val body = JSONObject().put("id", item.id).put("amount", amount).put("original", item.original)
             .put("own", own).put("funds", funds ?: 0)
+        if (category != item.category) {
+            body.put("category", category)
+            if (amount == item.amount && own == item.own && (funds ?: 0) == item.funds) {
+                body.remove("amount")
+            }
+        }
         val saved = fetch(System.currentTimeMillis(), body) ?: return false
-        return saved.summary.daily.any { day -> day.items.any { it.id == item.id && it.amount == amount && it.own == own && it.funds == (funds ?: 0) } }
+        return saved.summary.daily.any { day -> day.items.any { it.id == item.id && it.category == category && it.amount == amount && it.own == own && it.funds == (funds ?: 0) } }
     }
 
     suspend fun allocate(plan: Allocation, values: List<Int>): Boolean {

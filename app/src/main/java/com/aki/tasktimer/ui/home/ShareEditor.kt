@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 internal fun ShareEditor(p: PaymentItem, dismiss: () -> Unit) {
     val repo = (LocalContext.current.applicationContext as TaskTimerApp).container.paymentSummaryRepository
     val scope = rememberCoroutineScope()
+    var category by rememberSaveable(p.id) { mutableStateOf(p.category) }
     var special by rememberSaveable(p.id) { mutableStateOf(p.amount == 0) }
     var input by rememberSaveable(p.id) { mutableStateOf(p.own.toString()) }
     var prepared by rememberSaveable(p.id) { mutableStateOf(if (p.funds > 0) p.funds.toString() else "") }
@@ -48,6 +49,24 @@ internal fun ShareEditor(p: PaymentItem, dismiss: () -> Unit) {
                 TextButton(onClick = dismiss, enabled = !saving) { Text("キャンセル", color = mint) }
             }
             Text("${p.time}　決済額　${yen(p.original)}")
+            if (p.category != "送金") {
+                Text("カテゴリ")
+                ExpenseCategories.chunked(3).forEach { names ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        names.forEach { name ->
+                            val selected = category == name
+                            Row(Modifier.weight(1f).background(if (selected) Color(0xFF263933) else Color(0xFF2D2E2E), RoundedCornerShape(12.dp))
+                                .selectable(selected, enabled = !saving) { category = name }.heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+                                Box(Modifier.size(8.dp).background(categoryColor(name), RoundedCornerShape(50)))
+                                Text(name, fontSize = 13.sp)
+                                if (selected) Text("✓", color = mint)
+                            }
+                        }
+                    }
+                }
+            }
             MoneyField("自分の負担額", input, !saving) { input = it }
             listOf("日常の支出", "特別な支出").forEachIndexed { i, title ->
                 val selected = special == (i == 1)
@@ -68,7 +87,7 @@ internal fun ShareEditor(p: PaymentItem, dismiss: () -> Unit) {
                 if (own != null && valid && !saving) {
                     saving = true
                     scope.launch {
-                        failed = !repo.saveShare(p, own, if (special) funds else null)
+                        failed = !repo.saveShare(p, own, if (special) funds else null, category)
                         saving = false
                         if (!failed) dismiss()
                     }

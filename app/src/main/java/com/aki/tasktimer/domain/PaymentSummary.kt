@@ -69,6 +69,7 @@ object PaymentSummaryRules {
 
     fun parse(json: JSONObject): PaymentSummary {
         val s = json.optJSONObject("summary") ?: json
+        fun category(raw: String) = if (raw.isBlank() || (s.optInt("v") < 6 && raw == "その他")) "未分類" else raw
         val payments = s.optJSONArray("today_payments")
         val daily = s.optJSONArray("daily")
         return PaymentSummary(
@@ -86,7 +87,7 @@ object PaymentSummaryRules {
                     amount = o.optInt("amount"),
                     id = o.optString("id"), original = o.optInt("original", o.optInt("amount")),
                     own = o.optInt("own", o.optInt("amount")), funds = o.optInt("funds"),
-                    category = o.optString("category").ifBlank { "その他" },
+                    category = category(o.optString("category")),
                     kind = o.optString("kind").ifBlank { "spend" },
                 )
             },
@@ -101,7 +102,7 @@ object PaymentSummaryRules {
                     spent = o.optInt("spent"),
                     delta = o.optInt("delta"),
                     byCategory = if (cats == null) emptyMap() else cats.keys().asSequence()
-                        .associateWith { k -> cats.optInt(k) }
+                        .associate { k -> category(k) to cats.optInt(k) }
                         .filterValues { it != 0 },
                     items = (0 until (items?.length() ?: 0)).mapNotNull { j ->
                         val item = items?.optJSONObject(j) ?: return@mapNotNull null
@@ -111,7 +112,7 @@ object PaymentSummaryRules {
                             amount = item.optInt("amount"),
                             id = item.optString("id"), original = item.optInt("original", item.optInt("amount")),
                             own = item.optInt("own", item.optInt("amount")), funds = item.optInt("funds"),
-                            category = item.optString("category").ifBlank { "その他" },
+                            category = category(item.optString("category")),
                         )
                     },
                 )
