@@ -403,6 +403,7 @@ function result(){
         ${["A","B","C"].map(t=>`<div class="grow"><div class="ic">${TIERNAME[t]}</div><div class="bar"><i style="width:${Math.min(100,state.pts[t]/COST*100)}%"></i></div><em>${state.pts[t]}</em><span class="plus">${add[t]?`+${add[t]}`:""}</span></div>`).join("")}
       </div>
     </div>
+    ${state.auto ? `<button class="skip" data-act="home"><b>■</b>止める</button>` : ""}
     <button class="pill next" data-act="toRegister">次へ</button></div>`;
 }
 function dexGrid(pid){
@@ -425,6 +426,7 @@ function register(){
   const pid = state.cur.pid, left = state.reg.length - state.regIdx, c = BYNO[state.reg[state.regIdx]];
   return `<div class="vw">
     ${dexHead(pid)}
+    ${state.auto ? `<button class="skip" data-act="home"><b>■</b>止める</button>` : ""}
     <div class="grid" id="grid" style="padding-bottom:270px">${dexGrid(pid)}</div>
     <div class="reg-dock" id="dock">${dockInner()}</div>
     ${state.milestone ? `<div class="modal"><div class="glass milestone"><div class="ttl">${state.milestone}種類達成！</div>
@@ -498,6 +500,7 @@ function render(){
   screenEl.classList.toggle("bgC", s==="reveal" && c==="C" && state.flipped);
   view.querySelectorAll("[data-act]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); act(b.dataset.act); });
   view.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>{ const no=b.dataset.detail; if (s==="register" && (!state.own[no] || state.reg.slice(state.regIdx).includes(no))) return;
+    clearTimeout(tm);
     state.detailList = s==="result" ? [...new Set(state.cur.cards.map(c=>c.no))] : s==="register" ? SETCARDS[state.cur.pid].filter(c=>state.own[c.no]).map(c=>c.no) : SETCARDS[BYNO[no].e].map(c=>c.no);
     state.detail=no; state.slide=0; render(); });
   view.querySelectorAll("[data-step]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); stepDetail(+b.dataset.step); });
@@ -505,6 +508,7 @@ function render(){
   view.querySelectorAll("[data-set]").forEach(b=>b.onclick=()=>{ state.dexSet=+b.dataset.set; render(); });
   if (s==="cut") bindCut();
   if (s==="reveal") bindReveal();
+  if (s==="result") bindResult();
   if (s==="register") bindRegister();
 }
 /* めくる・次のカード・開封の予約はこの1つだけ。描き直しや画面の移動で二重に動かさない */
@@ -544,7 +548,7 @@ function act(a){
 function openPack(){
   if (state.screen!=="cut") return;
   const pid = state.packs.shift(), cards = rollPack(pid);
-  state.opened.add(pid); state.cur = {pid, cards, gains: cards.map(gain)}; state.auto = !state.cur.gains.some(g=>g.kind==="new"); state.idx=0; state.flipped=false; state.dexSet=pid; state.screen="reveal";
+  state.opened.add(pid); state.cur = {pid, cards, gains: cards.map(gain)}; state.auto = true; state.idx=0; state.flipped=false; state.dexSet=pid; state.screen="reveal";
   persist(); render();
 }
 function bindCut(){
@@ -559,7 +563,11 @@ function bindCut(){
 function nextCard(){
   fxClear();
   const big = $("#big"), last = state.idx >= state.cur.cards.length-1; big.classList.remove("in"); big.classList.add("out");
-  later(()=>{ if (!last){ state.idx++; state.flipped=false; state.noIn=false; render(); } else act(state.auto ? "nextPack" : "toResult"); }, 260);
+  const hasNew = state.cur.gains.some(g=>g.kind==="new");
+  later(()=>{ if (!last){ state.idx++; state.flipped=false; state.noIn=false; render(); } else act(state.auto && !hasNew ? "nextPack" : "toResult"); }, 260);
+}
+function bindResult(){
+  if (state.auto && !state.detail) later(()=>act("toRegister"), 1200);
 }
 /* ---- めくり演出（A 光の溜め / B 割れる裏面 / C 光の柱） ---- */
 const LV = {"レア":1,"ガチレア":2,"超ガチレア":3,"究極レア":4,"バディレア":5};
@@ -760,35 +768,44 @@ function bindRegister(){
   const dock = $("#dock"), card = $("#regcard"); let y0=null, busy=false;
   const slotOf = no => document.getElementById("slot-"+SLOT[no]);
   const place = el => { if (el) $("#grid").scrollTop = el.offsetTop - 60; };
-  const nextEl = slotOf(state.reg[state.regIdx]);
   if (state.popNo) place(slotOf(state.popNo));
-  if (!card) return;
+  if (state.detail) return;
+  if (state.milestone){ if (state.auto) later(()=>act("closeMilestone"), 1600); return; }
+  if (!card){ if (state.auto) later(()=>act("nextPack"), 900); return; }
   const go = () => {
+    clearTimeout(tm);
     card.classList.add("fly");
     const to = slotOf(state.reg[state.regIdx]), z = zoomNow(), gr = $("#grid");
     let wait0 = 0;
     if (to && gr){ const want = Math.max(0, to.offsetTop - 60); if (Math.abs(gr.scrollTop - want) > 2){ gr.scrollTo({top:want, behavior:REDUCE?"instant":"smooth"}); wait0 = REDUCE?0:500; } }
-    setTimeout(()=>{
-    if (to){ const a = card.getBoundingClientRect(), b = to.getBoundingClientRect();
-      const dx = (b.left+b.width/2 - a.left-a.width/2)/z, dy = (b.top+b.height/2 - a.top-a.height/2)/z;
-      card.animate([{transform:"none"},{transform:`translate(${dx}px,${dy}px) scale(${b.width/a.width})`}],{duration:REDUCE?1:420,easing:"cubic-bezier(0.77,0,0.175,1)",fill:"forwards"}); }
-    setTimeout(()=>{ const no = state.reg[state.regIdx]; state.regIdx++; state.popNo = no;
-      const have = ownedIn(state.cur.pid) - (state.reg.length - state.regIdx);
-      if (have % 10 === 0){ state.milestone = have; state.milestoneHave = have; render(); return; }
-      // 画面全体を描き直さず、入った枠と下の欄だけを差し替える（描き直すと画像が一瞬消える）
-      const sl = slotOf(no), img = card.querySelector("img"), n = state.own[no];
-      if (sl){ sl.replaceChildren(); if (img) sl.append(img); else sl.innerHTML = cimg(BYNO[no]);
-        if (n>1) sl.insertAdjacentHTML("beforeend", `<span class="n">×${n}</span>`);
-        sl.classList.remove("pop"); void sl.offsetWidth; sl.classList.add("pop"); }
-      const hb = document.querySelector(".dex-stats b"); if (hb) hb.textContent = have;
-      dock.innerHTML = dockInner(); phraseWrap(dock);
-      dock.querySelectorAll("[data-act]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); act(b.dataset.act); });
-      bindRegister(); }, 420);
+    tm = setTimeout(()=>{
+      if (state.screen!=="register" || !card.isConnected) return;
+      if (to){ const a = card.getBoundingClientRect(), b = to.getBoundingClientRect();
+        const dx = (b.left+b.width/2 - a.left-a.width/2)/z, dy = (b.top+b.height/2 - a.top-a.height/2)/z;
+        card.animate([{transform:"none"},{transform:`translate(${dx}px,${dy}px) scale(${b.width/a.width})`}],{duration:REDUCE?1:420,easing:"cubic-bezier(0.77,0,0.175,1)",fill:"forwards"}); }
+      tm = setTimeout(()=>{
+        if (state.screen!=="register" || !card.isConnected) return;
+        const no = state.reg[state.regIdx]; state.regIdx++; state.popNo = no;
+        const have = ownedIn(state.cur.pid) - (state.reg.length - state.regIdx);
+        if (have % 10 === 0){ state.milestone = have; state.milestoneHave = have; render(); return; }
+        // 画面全体を描き直さず、入った枠と下の欄だけを差し替える（描き直すと画像が一瞬消える）
+        const sl = slotOf(no), img = card.querySelector("img"), n = state.own[no];
+        if (sl){ sl.replaceChildren(); if (img) sl.append(img); else sl.innerHTML = cimg(BYNO[no]);
+          if (n>1) sl.insertAdjacentHTML("beforeend", `<span class="n">×${n}</span>`);
+          sl.classList.remove("pop"); void sl.offsetWidth; sl.classList.add("pop"); }
+        const hb = document.querySelector(".dex-stats b"); if (hb) hb.textContent = have;
+        dock.innerHTML = dockInner(); phraseWrap(dock);
+        dock.querySelectorAll("[data-act]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); act(b.dataset.act); });
+        bindRegister();
+      }, 420);
     }, wait0);
   };
-  $("#go").onclick = () => { if (busy) return; busy=true; go(); };
-  dock.onpointerdown = e => { if (e.target.closest("button")) return; y0=e.clientY; card.style.transition="none"; dock.setPointerCapture(e.pointerId); };
+  const start = () => { if (busy) return; busy=true; go(); };
+  $("#go").onclick = start;
+  if (state.auto) later(start, 450);
+  dock.onpointerdown = e => { if (e.target.closest("button")) return; clearTimeout(tm); y0=e.clientY; card.style.transition="none"; dock.setPointerCapture(e.pointerId); };
   dock.onpointermove = e => { if (y0===null) return; card.style.transform=`translateY(${Math.min(0,(e.clientY-y0)/zoomNow())}px)`; };
+  dock.onpointercancel = () => { if (y0===null) return; y0=null; card.style.transition=""; card.style.transform=""; if (state.auto && !busy) later(start, 450); };
   dock.onpointerup = () => { if (y0===null || busy) return; y0=null; busy=true; card.style.transition=""; card.style.transform=""; go(); };
 }
 function stepDetail(d){
