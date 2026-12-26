@@ -13,6 +13,11 @@ import com.aki.tasktimer.sync.D1Api
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.aki.tasktimer.domain.PaymentItem
+import com.aki.tasktimer.domain.Allocation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -52,26 +57,62 @@ class PaymentSummaryRepository(
         return runCatching { CachedPaymentSummary(PaymentSummaryRules.parse(JSONObject(text)), at) }.getOrNull()
     }
 
-    /** 取り直す。取れたら控えて返す。取れなければ null（呼ぶ側は控えを出し続ける）。 */
-    suspend fun refresh(now: Long = System.currentTimeMillis()): CachedPaymentSummary? = withContext(Dispatchers.IO) {
-        val key = secret()?.takeIf { D1Api.isValidSecret(it) } ?: return@withContext null
-        val request = Request.Builder().url("$baseUrl/payments/summary").header("X-Webhook-Secret", key).get().build()
-        try {
-            client.newCall(request).execute().use { res ->
-                if (!res.isSuccessful) return@withContext null
-                val text = res.body?.string() ?: return@withContext null
-                val summary = PaymentSummaryRules.parse(JSONObject(text))
-                if (summary.today.isBlank()) return@withContext null
-                store.edit {
-                    it[KEY_JSON] = text
-                    it[KEY_AT] = now
-                }
-                CachedPaymentSummary(summary, now)
+    private val lock = Mutex()
+    private val updates = MutableStateFlow<CachedPaymentSummary?>(null)
+    val latest: kotlinx.coroutines.flow.StateFlow<CachedPaymentSummary?> = updates
+
+    suspend fun refresh(now: Long = System.currentTimeMillis()) = fetch(now, null)
+
+    suspend fun saveShare(item: PaymentItem, own: Int, funds: Int?, category: String): Boolean {
+        if (!item.editable || own !in 1..item.original || (funds != null && funds !in 0..own)) return false
+        val amount = if (funds == null) own else 0
+        val body = JSONObject().put("id", item.id).put("amount", amount).put("original", item.original)
+            .put("own", own).put("funds", funds ?: 0)
+        if (category != item.category) {
+            body.put("category", category)
+            if (amount == item.amount && own == item.own && (funds ?: 0) == item.funds) {
+                body.remove("amount")
             }
-        } catch (e: IOException) {
-            null
-        } catch (e: org.json.JSONException) {
-            null
+        }
+        val saved = fetch(System.currentTimeMillis(), body) ?: return false
+        return saved.summary.daily.any { day -> day.items.any { it.id == item.id && it.category == category && it.amount == amount && it.own == own && it.funds == (funds ?: 0) } }
+    }
+
+    suspend fun allocate(plan: Allocation, values: List<Int>): Boolean {
+        if (!plan.ready || values.size != plan.items.size || values.sumOf { it.toLong() } > plan.cash) return false
+        val choices = org.json.JSONArray()
+        plan.items.forEachIndexed { i, item ->
+            if (values[i] !in 0..item.due) return false
+            choices.put(JSONObject().put("id", item.id).put("amount", values[i]))
+        }
+        val body = JSONObject().put("month", plan.month).put("choices", choices)
+        return fetch(System.currentTimeMillis(), body, "allocate") != null
+    }
+
+    private suspend fun fetch(now: Long, body: JSONObject?, path: String = "share"): CachedPaymentSummary? = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val key = secret()?.takeIf { D1Api.isValidSecret(it) } ?: return@withContext null
+            val request = Request.Builder().header("X-Webhook-Secret", key).apply {
+                if (body == null) url("$baseUrl/payments/summary")
+                else url("$baseUrl/payments/$path").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            }.build()
+            try {
+                client.newCall(request).execute().use { res ->
+                    if (!res.isSuccessful) return@withContext null
+                    val text = res.body?.string() ?: return@withContext null
+                    val summary = PaymentSummaryRules.parse(JSONObject(text))
+                    if (summary.today.isBlank()) return@withContext null
+                    store.edit {
+                        it[KEY_JSON] = text
+                        it[KEY_AT] = now
+                    }
+                    CachedPaymentSummary(summary, now).also { updates.value = it }
+                }
+            } catch (e: IOException) {
+                null
+            } catch (e: org.json.JSONException) {
+                null
+            }
         }
     }
 

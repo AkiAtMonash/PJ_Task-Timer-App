@@ -25,6 +25,7 @@ data class PaymentSummary(
     val repayDate: String? = null,
     /** 今日からゼロに戻る日まで何日か。今日なら 0、届かないときは null */
     val repayDaysLeft: Int? = null,
+    val allocation: Allocation? = null,
 ) {
     /** 1日の枠のうち今日あと使える額。マイナスなら超過。 */
     val left: Int get() = waku - todaySpent
@@ -36,8 +37,8 @@ data class PaymentSummary(
     val laps: Float get() = if (waku <= 0) 0f else todaySpent.toFloat() / waku
 }
 
-/** kind: "spend"（枠と比べる支出）・"fixed"（固定費。比べない）・"receive"（受取。支出から引く） */
-data class TodayPayment(val time: String, val merchant: String, val amount: Int, val category: String, val kind: String)
+/** kind: "spend"（枠と比べる支出）・"fixed"（固定費。比べない）・"receive"（受取。小銭に加算しない） */
+typealias TodayPayment = PaymentItem
 
 /**
  * 1日の棒。byCategory は固定費を除いた支出のカテゴリ別の額（送金は「送金」）。
@@ -53,12 +54,22 @@ data class DayDelta(
 )
 
 /** 棒を押したときに出す、その日の決済1件。 */
-data class PaymentItem(val time: String, val merchant: String, val amount: Int, val category: String)
+data class PaymentItem(
+    val time: String, val merchant: String, val amount: Int, val category: String,
+    val kind: String = "spend", val id: String = "", val original: Int = amount,
+    val own: Int = amount, val funds: Int = 0,
+) {
+    val editable get() = kind == "spend" && id.isNotBlank() && original > 0
+}
+
+data class Due(val id: String, val merchant: String, val date: String, val due: Int)
+data class Allocation(val month: String, val cash: Int, val ready: Boolean, val items: List<Due>)
 
 object PaymentSummaryRules {
 
     fun parse(json: JSONObject): PaymentSummary {
         val s = json.optJSONObject("summary") ?: json
+        fun category(raw: String) = if (raw.isBlank() || (s.optInt("v") < 6 && raw == "その他")) "未分類" else raw
         val payments = s.optJSONArray("today_payments")
         val daily = s.optJSONArray("daily")
         return PaymentSummary(
@@ -74,7 +85,9 @@ object PaymentSummaryRules {
                     time = o.optString("time"),
                     merchant = o.optString("merchant"),
                     amount = o.optInt("amount"),
-                    category = o.optString("category").ifBlank { "その他" },
+                    id = o.optString("id"), original = o.optInt("original", o.optInt("amount")),
+                    own = o.optInt("own", o.optInt("amount")), funds = o.optInt("funds"),
+                    category = category(o.optString("category")),
                     kind = o.optString("kind").ifBlank { "spend" },
                 )
             },
@@ -89,7 +102,7 @@ object PaymentSummaryRules {
                     spent = o.optInt("spent"),
                     delta = o.optInt("delta"),
                     byCategory = if (cats == null) emptyMap() else cats.keys().asSequence()
-                        .associateWith { k -> cats.optInt(k) }
+                        .associate { k -> category(k) to cats.optInt(k) }
                         .filterValues { it != 0 },
                     items = (0 until (items?.length() ?: 0)).mapNotNull { j ->
                         val item = items?.optJSONObject(j) ?: return@mapNotNull null
@@ -97,12 +110,22 @@ object PaymentSummaryRules {
                             time = item.optString("time"),
                             merchant = item.optString("merchant"),
                             amount = item.optInt("amount"),
-                            category = item.optString("category").ifBlank { "その他" },
+                            id = item.optString("id"), original = item.optInt("original", item.optInt("amount")),
+                            own = item.optInt("own", item.optInt("amount")), funds = item.optInt("funds"),
+                            category = category(item.optString("category")),
                         )
                     },
                 )
             },
             monthSpent = s.optInt("month_spent"),
+            allocation = s.optJSONObject("allocation")?.let { plan ->
+                val rows = plan.getJSONArray("items")
+                Allocation(plan.getString("month"), plan.getInt("cash"), plan.getBoolean("ready"),
+                    List(rows.length()) { i ->
+                        val row = rows.getJSONObject(i)
+                        Due(row.getString("id"), row.getString("merchant"), row.getString("date"), row.getInt("due"))
+                    })
+            },
             plans = s.optJSONObject("plans")?.let { o ->
                 o.keys().asSequence().mapNotNull { k -> k.toIntOrNull() }
                     .associateWith { d -> o.optInt(d.toString()) }

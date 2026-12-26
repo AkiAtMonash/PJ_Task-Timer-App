@@ -48,6 +48,13 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.TaskTimer">
 
+        <activity android:name=".ui.home.PaymentActivity" android:exported="false" />
+        <receiver android:name=".ui.home.PaymentReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.aki.tasktimer.PAYMENT_RECORDED" />
+            </intent-filter>
+        </receiver>
+
         <!-- singleTask：超過画面や覆いから「切り替えフローを開いて」と頼まれたとき、
              常に同じ 1 枚に onNewIntent で届くようにする。 -->
         <activity
