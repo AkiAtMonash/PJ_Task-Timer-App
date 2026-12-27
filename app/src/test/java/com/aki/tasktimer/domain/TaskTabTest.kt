@@ -1,6 +1,7 @@
 package com.aki.tasktimer.domain
 
 import com.aki.tasktimer.data.model.Tag
+import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,6 +60,23 @@ class TaskTabTest {
     fun skipsDoneAndUnprefixedEvents() {
         assertNull(parseCalendarTask("1", "✅[卒論] 何か", "", LocalDate.of(2026, 12, 1)))
         assertNull(parseCalendarTask("2", "週次見直し", "", LocalDate.of(2026, 12, 1)))
+    }
+
+    @Test
+    fun finishingShrinksAllDayBandToTheDoneDay() {
+        val e = finishCalendarEvent("⚠[卒論] 図を直す", allDay = true, doneOn = LocalDate.of(2026, 12, 31))!!
+        assertEquals("✅⚠[卒論] 図を直す", e.title)
+        assertEquals(Instant.parse("2026-12-31T00:00:00Z").toEpochMilli(), e.begin)
+        assertEquals(Instant.parse("2027-01-01T00:00:00Z").toEpochMilli(), e.end)
+    }
+
+    @Test
+    fun finishingKeepsTimedEventTimesAndSkipsAlreadyDone() {
+        val timed = finishCalendarEvent("[卒論] 面談", allDay = false, doneOn = LocalDate.of(2026, 12, 27))!!
+        assertEquals("✅[卒論] 面談", timed.title)
+        assertNull(timed.begin)
+        assertNull(timed.end)
+        assertNull(finishCalendarEvent("✅[卒論] 面談", allDay = true, doneOn = LocalDate.of(2026, 12, 27)))
     }
 
     @Test

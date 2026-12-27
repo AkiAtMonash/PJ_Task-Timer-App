@@ -66,7 +66,10 @@ fun buildDaySchedule(events: List<CalendarEvent>, now: Long, zone: ZoneId): DayS
     fun CalendarEvent.isTask() = calendarName == TASK_CALENDAR_NAME || TASK_TAG in title
     fun CalendarEvent.cleanTitle() = title.replace(TAG_PATTERN, "").trim()
 
-    val (taskEvents, others) = events.filter { it.isToday() }.partition { it.isTask() }
+    // 完了にすると帯が今日に縮むので、除かないと終えたものばかり並ぶ。
+    fun CalendarEvent.isDone() = title.trimStart().startsWith("✅")
+
+    val (taskEvents, others) = events.filter { it.isToday() && !(it.isTask() && it.isDone()) }.partition { it.isTask() }
 
     val rows = buildList {
         var cursor = now

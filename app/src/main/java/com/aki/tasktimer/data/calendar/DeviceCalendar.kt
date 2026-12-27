@@ -2,6 +2,7 @@ package com.aki.tasktimer.data.calendar
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
@@ -9,6 +10,7 @@ import com.aki.tasktimer.data.model.CalendarEvent
 import com.aki.tasktimer.domain.DaySchedule
 import com.aki.tasktimer.domain.TASK_CALENDAR_NAME
 import com.aki.tasktimer.domain.buildDaySchedule
+import com.aki.tasktimer.domain.finishCalendarEvent
 import com.aki.tasktimer.domain.TaskItem
 import com.aki.tasktimer.domain.parseCalendarTask
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,12 @@ import java.time.ZoneId
 
 fun Context.hasCalendarPermission(): Boolean =
     checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+fun Context.canWriteCalendar(): Boolean =
+    checkSelfPermission(Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+/** Google カレンダーの予定の色番号 4（完了の色）。 */
+private const val DONE_COLOR_KEY = "4"
 
 /**
  * 今日のタスクと予定を、スマホ本体のカレンダーから読む。許可が無ければ null。
@@ -174,5 +182,52 @@ suspend fun Context.loadCalendarTasks(): List<TaskItem> = withContext(Dispatcher
         } ?: emptyList()
     } catch (e: SecurityException) {
         emptyList()
+    }
+}
+
+/**
+ * 「タスク」カレンダーの予定を完了の形（✅・今日 1 日・完了の色）に書き換える。Google への反映は端末の同期に任せる。
+ *
+ * @return もう試さなくてよければ true（書けた、または書く相手がいない）。許可が無いなど、後で試し直すなら false
+ */
+suspend fun Context.finishCalendarTask(eventId: Long, doneOn: LocalDate): Boolean = withContext(Dispatchers.IO) {
+    if (!hasCalendarPermission() || !canWriteCalendar()) return@withContext false
+    val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+    val projection = arrayOf(
+        CalendarContract.Events.TITLE,
+        CalendarContract.Events.ALL_DAY,
+        CalendarContract.Events.RRULE,
+    )
+    // 予定番号は端末の中だけのものなので、ほかのカレンダーの予定を書き換えないよう名前でも確かめる。
+    val selection = "${CalendarContract.Events.CALENDAR_DISPLAY_NAME} = ? AND ${CalendarContract.Events.DELETED} = 0"
+    try {
+        val finished = contentResolver.query(uri, projection, selection, arrayOf(TASK_CALENDAR_NAME), null)?.use { c ->
+            when {
+                !c.moveToFirst() -> null
+                // 繰り返しの予定は 1 件の行が全部の回を表すので、書き換えると先の回まで完了になる。
+                !c.getString(2).isNullOrEmpty() -> null
+                else -> finishCalendarEvent(c.getString(0).orEmpty(), c.getInt(1) == 1, doneOn)
+            }
+        } ?: return@withContext true
+
+        val values = ContentValues().apply {
+            put(CalendarContract.Events.TITLE, finished.title)
+            if (finished.begin != null && finished.end != null) {
+                put(CalendarContract.Events.DTSTART, finished.begin)
+                put(CalendarContract.Events.DTEND, finished.end)
+                put(CalendarContract.Events.ALL_DAY, 1)
+                put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+            }
+        }
+        val withColor = ContentValues(values).apply { put(CalendarContract.Events.EVENT_COLOR_KEY, DONE_COLOR_KEY) }
+        val updated = try {
+            contentResolver.update(uri, withColor, null, null)
+        } catch (e: IllegalArgumentException) {
+            // 色番号の一覧がまだ端末に同期されていないと断られる。色が無くても ✅ は付ける。
+            contentResolver.update(uri, values, null, null)
+        }
+        updated > 0
+    } catch (e: SecurityException) {
+        false
     }
 }
