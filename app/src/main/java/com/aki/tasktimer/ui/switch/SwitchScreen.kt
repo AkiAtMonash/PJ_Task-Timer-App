@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aki.tasktimer.TaskTimerApp
+import com.aki.tasktimer.data.calendar.canWriteCalendar
 import com.aki.tasktimer.data.calendar.hasCalendarPermission
 import com.aki.tasktimer.data.calendar.loadDaySchedule
 import com.aki.tasktimer.data.calendar.loadCalendarTasks
@@ -193,6 +194,15 @@ fun SwitchScreen(
 
     LaunchedEffect(uiState.done) {
         if (uiState.done) onDone()
+    }
+
+    // 読む許可だけだった頃から使っている端末でも、完了をカレンダーへ書けるようにする。
+    // 読む許可と同じ組なので、画面には何も出ずに許可される。
+    val askCalendarWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (app.hasCalendarPermission() && !app.canWriteCalendar()) {
+            askCalendarWrite.launch(Manifest.permission.WRITE_CALENDAR)
+        }
     }
 
     val cancel = {
@@ -609,9 +619,9 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
     val draft = state.draft
     val context = LocalContext.current
     var calendarPermitted by remember { mutableStateOf(context.hasCalendarPermission()) }
-    val askCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        calendarPermitted = granted
-        if (granted) viewModel.refreshSchedule()
+    val askCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        calendarPermitted = context.hasCalendarPermission()
+        if (calendarPermitted) viewModel.refreshSchedule()
     }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
@@ -622,7 +632,11 @@ private fun DetailStep(state: SwitchUiState, viewModel: SwitchViewModel) {
                 // 許可は頼まれて出すものなので、ここで押されるまで聞かない。断られてもタスクは始められる。
                 SecondaryButton(
                     text = "今日の予定をここに出す",
-                    onClick = { askCalendar.launch(Manifest.permission.READ_CALENDAR) },
+                    onClick = {
+                        askCalendar.launch(
+                            arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+                        )
+                    },
                 )
             } else {
                 state.schedule?.let { ScheduleView(it, modifier = Modifier.fillMaxSize()) }

@@ -56,6 +56,12 @@ class DayScheduleTest {
     }
 
     @Test
+    fun `完了の印が付いたタスクは出さない`() {
+        val schedule = buildDaySchedule(listOf(allDay("✅[卒論] 2章を書く", day = 12, calendar = "タスク")), now = at(14), zone = TOKYO)
+        assertTrue(schedule.isEmpty)
+    }
+
+    @Test
     fun `着手日から締切までの帯は、帯の中の日なら毎日出る`() {
         val band = listOf(allDay("[卒論] 2章を書く", day = 10, lastDay = 14, calendar = "タスク"))
         assertEquals(listOf("[卒論] 2章を書く"), buildDaySchedule(band, now = at(0, 30, day = 10), zone = TOKYO).tasks)

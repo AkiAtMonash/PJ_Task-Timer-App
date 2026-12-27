@@ -7,12 +7,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.aki.tasktimer.data.calendar.finishCalendarTask
 import com.aki.tasktimer.data.model.Tag
 import com.aki.tasktimer.domain.PjStyle
 import com.aki.tasktimer.domain.TaskItem
 import com.aki.tasktimer.domain.TaskKind
 import com.aki.tasktimer.sync.D1Api
 import java.io.IOException
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -34,6 +36,7 @@ data class TaskList(val items: List<TaskItem>, val styles: Map<String, PjStyle>)
  *
  * 一覧は Worker `life-logs-ingest` の GET /tasks/list から取る。取れなければ最後に取れた一覧を使う。
  * 完了は POST /tasks/done で届け、Mac がファイルを 99_trash へ移す。届けられなかったものは残して次に送り直す。
+ * カレンダーのタスクは、端末の中の予定も完了の形に書き換える（Worker からは端末の予定番号で予定を探せないため）。
  * 認証はタイムログの送信と同じ合言葉（Worker の WEBHOOK_SECRET）。
  */
 class TaskTabRepository(
@@ -45,7 +48,8 @@ class TaskTabRepository(
         .build(),
     private val baseUrl: String = D1Api.BASE_URL,
 ) {
-    private val store = context.applicationContext.taskTabDataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.taskTabDataStore
 
     /** 最後に取れた一覧。まだ一度も取れていなければ空。 */
     suspend fun cached(): TaskList =
@@ -79,12 +83,18 @@ class TaskTabRepository(
         store.edit {
             it[KEY_DONE] = (it[KEY_DONE] ?: emptySet()) + item.id
             it[KEY_PENDING] = (it[KEY_PENDING] ?: emptySet()) + item.toJson().toString()
+            if (item.kind == TaskKind.CALENDAR) {
+                // 後で書き直しても完了した日が残るよう、日付も一緒に覚える。
+                it[KEY_PENDING_CALENDAR] = (it[KEY_PENDING_CALENDAR] ?: emptySet()) + "${item.id}|${LocalDate.now()}"
+            }
         }
         flushDone()
     }
 
-    /** まだ届いていない完了をサーバーへ送る。 */
+    /** まだ書けていない完了をカレンダーへ書き、まだ届いていない完了をサーバーへ送る。 */
     suspend fun flushDone() = withContext(Dispatchers.IO) {
+        // 圏外や合言葉が無いときも端末のカレンダーには書けるので、送信より先に済ませる。
+        flushCalendar()
         val key = secret()?.takeIf { D1Api.isValidSecret(it) } ?: return@withContext
         val pending = store.data.first()[KEY_PENDING] ?: return@withContext
         for (raw in pending) {
@@ -99,6 +109,15 @@ class TaskTabRepository(
                 false
             }
             if (sent) store.edit { it[KEY_PENDING] = (it[KEY_PENDING] ?: emptySet()) - raw }
+        }
+    }
+
+    private suspend fun flushCalendar() {
+        for (raw in store.data.first()[KEY_PENDING_CALENDAR] ?: return) {
+            val eventId = raw.substringBefore('|').removePrefix("cal:").toLongOrNull()
+            val doneOn = runCatching { LocalDate.parse(raw.substringAfter('|')) }.getOrNull()
+            val settled = eventId == null || doneOn == null || appContext.finishCalendarTask(eventId, doneOn)
+            if (settled) store.edit { it[KEY_PENDING_CALENDAR] = (it[KEY_PENDING_CALENDAR] ?: emptySet()) - raw }
         }
     }
 
@@ -124,6 +143,7 @@ class TaskTabRepository(
         private val KEY_LIST = stringPreferencesKey("list_json")
         private val KEY_DONE = stringSetPreferencesKey("done_ids")
         private val KEY_PENDING = stringSetPreferencesKey("pending_done")
+        private val KEY_PENDING_CALENDAR = stringSetPreferencesKey("pending_calendar_done")
         private val KEY_RUNNING = stringPreferencesKey("running_task")
         private val KEY_PJ_ORDER = stringPreferencesKey("pj_order")
         private val JSON = "application/json; charset=utf-8".toMediaType()

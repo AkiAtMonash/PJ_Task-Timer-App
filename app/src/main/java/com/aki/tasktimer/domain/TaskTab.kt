@@ -2,6 +2,7 @@ package com.aki.tasktimer.domain
 
 import com.aki.tasktimer.data.model.Tag
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 /**
  * 候補画面の「タスク」タブ（knowledge-base 04_records/日報/adr/0002・0003）。
@@ -137,6 +138,24 @@ fun parseCalendarTask(id: String, title: String, description: String, lastDay: L
         name = m.groupValues[2].replace(CAL_DUE_SUFFIX, "").trim(),
         body = body,
         due = due,
+    )
+}
+
+/** 完了にした予定の、書き換えたあとの題名と帯。[begin]・[end] が null なら日時は触らない。 */
+data class FinishedCalendarEvent(val title: String, val begin: Long?, val end: Long?)
+
+/**
+ * 完了にした予定をどう書き換えるか。題名の頭に ✅ を付け、終日の帯は完了した日の 1 日だけに縮める。
+ * 時刻つきの予定は、いつやったかの記録を崩さないよう日時を残す。もう ✅ が付いていれば null（二度書きしない）。
+ */
+fun finishCalendarEvent(title: String, allDay: Boolean, doneOn: LocalDate): FinishedCalendarEvent? {
+    if (title.trimStart().startsWith("✅")) return null
+    // 終日の予定は UTC の 0:00 で持ち、終了日はその日を含まない。
+    fun LocalDate.utcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    return FinishedCalendarEvent(
+        title = "✅" + title.trimStart(),
+        begin = if (allDay) doneOn.utcMillis() else null,
+        end = if (allDay) doneOn.plusDays(1).utcMillis() else null,
     )
 }
 
