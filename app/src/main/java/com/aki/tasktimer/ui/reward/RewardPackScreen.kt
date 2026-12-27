@@ -1,6 +1,8 @@
 package com.aki.tasktimer.ui.reward
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.os.Handler
@@ -136,6 +138,12 @@ private fun createPackWebView(
         addJavascriptInterface(
             object {
                 @JavascriptInterface fun load(): String = initialJson
+                @JavascriptInterface fun copyMarks(numbers: String) {
+                    main.post {
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("気になったカード", numbers))
+                    }
+                }
                 @JavascriptInterface fun save(json: String) {
                     main.post { onSave(json) }
                 }

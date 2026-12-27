@@ -50,6 +50,8 @@ class RewardPackStore(context: Context) {
                     ?: JSONObject().put("A", 0).put("B", 0).put("C", 0),
             )
             put("opened", dex?.optJSONArray("opened") ?: JSONArray())
+            put("marks", dex?.optJSONArray("marks") ?: JSONArray())
+            put("style", dex?.optString("style", "A") ?: "A")
             put(
                 "packs",
                 prefs[KEY_PACKS]?.let { runCatching { JSONArray(it) }.getOrNull() } ?: JSONArray(),
@@ -68,6 +70,8 @@ class RewardPackStore(context: Context) {
             put("own", obj.optJSONObject("own") ?: JSONObject())
             put("pts", obj.optJSONObject("pts") ?: JSONObject())
             put("opened", obj.optJSONArray("opened") ?: JSONArray())
+            put("marks", obj.optJSONArray("marks") ?: JSONArray())
+            put("style", obj.optString("style", "A") ?: "A")
         }.toString()
         val packs = obj.optJSONArray("packs")
         store.edit { prefs ->
