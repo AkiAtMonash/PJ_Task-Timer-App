@@ -264,9 +264,15 @@
   .cut-B .opened .lid,.cut-B .opened .bottomhalf{transform:none}
   .cut-C .opened .lid{transform:translateX(-80%) rotate(-18deg)}
   .cut-C .opened .bottomhalf{transform:translateX(80%) rotate(18deg)}
+  .cut-C .foil b{position:absolute;inset:14% 5% 60%;display:grid;place-items:center;font-size:20px}
   .cut-C .cutwrap:not(.opened)::after{content:"タップ";position:absolute;inset:42% 29%;border:2px solid white;display:grid;place-items:center;border-radius:50%;background:#0b263bbb;color:white;z-index:7;box-shadow:0 0 30px #bfefff}
   .slot .noimg small,.res-grid .noimg small{display:none}
-  .bigcard .noimg,.detail .noimg{font-size:19px;gap:12px;padding:16px}
+  .bigcard .noimg,.detail .noimg{font-size:18px;line-height:1.38;gap:9px;padding:18px 15px;overflow:hidden;overflow-wrap:anywhere;background:radial-gradient(ellipse at top left,#34728d,transparent 65%),linear-gradient(148deg,#193952,#172138);box-shadow:inset 0 0 0 4px #7eacbc,inset 0 0 0 6px #12293b}
+  .bigcard .noimg small:last-child,.detail .noimg small:last-child{opacity:1;white-space:pre-line;line-height:1.5;text-align:left;border-top:1px solid #b6d3da73;padding-top:8px}
+  .detail .noimg small:last-child{display:none}
+  .bigcard .noimg.dense{gap:5px;font-size:16px}
+  .bigcard .noimg.dense small:last-child{font-size:12px}
+  @media(max-height:700px){.marked-view .bigcard{max-height:calc(100dvh - 276px)}.bigcard .noimg{padding:12px;gap:5px}.bigcard .noimg small:last-child{font-size:12px}}
   .bigcard .noimg small,.detail .noimg small{font-size:13px}
   .slot .noimg,.res-grid .noimg{overflow:hidden;font-size:9px}
 </style>
@@ -301,7 +307,12 @@ const IMG = {}, LOADING = {};
 function need(pid){ if (pid==null || PROD[pid]?.code || LOADING[pid]) return; LOADING[pid]=fetch(`sets/s${pid}.json`).then(r=>r.json()).then(m=>{ Object.assign(IMG,m); if (!dragging()) render(); }).catch(()=>{ LOADING[pid]=null; }); }
 let FLIPPING = false;
 const dragging = () => FLIPPING || !!document.querySelector(".fly,.out,.opened");
-const cimg = c => c.i ? (IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`) : `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}・${c.w}</small><small>${[c.p,c.c,c.d].filter(x=>x!=null).join(" / ")}</small><small>${c.x.join("　")}</small></div>`;
+function cimg(c){
+  if(c.i) return IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`;
+  const lines=c.x.join("\n").replaceAll("&","&amp;").replaceAll("<","&lt;");
+  const stat=[["サイズ",c.s],["攻",c.p],["打",c.c],["防",c.d]].filter(([,n])=>n!=null).map(([k,n])=>k+n).join("  ");
+  return `<div class="noimg ${lines.length>72?"dense":""}"><small>${c.no}　${c.r}</small>${c.n}<small>${c.w}・${c.t}</small>${stat?`<small>${stat}</small>`:""}<small>${lines}</small></div>`;
+}
 const padn = i => String(i+1).padStart(3,"0");
 
 let packsAdjusted = false;
@@ -369,7 +380,7 @@ const navbar = on => `<div class="navbar">
   <button data-act="home" class="${on==="home"?"on":""}">${ICONS.home}ホーム${state.packs.length?`<i class="dot"></i>`:""}</button>
   <button data-act="dex" class="${on==="dex"?"on":""}">${ICONS.dex}図鑑</button></div>`;
 const cover = (id,small=false) => PROD[id].code ? `linear-gradient(145deg,hsl(${id*49%360} 65% 46%),#191f43)` : `url(${small?"pk/"+id+".jpg":PROD[id].cover})`;
-const packEl = pid => `<div class="pack">${PROD[pid].code ? `<div class="foil" style="--h:${pid*49%360}"><small>HUNDRED　/　${CODE[pid]}</small><b>${short(PROD[pid])}</b><small>5 CARDS</small></div>` : `<img src="pk/${pid}.jpg" alt="">`}<i class="gloss"></i></div>`;
+const packEl = pid => `<div class="pack">${PROD[pid].code ? `<div class="foil" style="--h:${pid*49%360}"><small>HUNDRED　/　${CODE[pid]}</small><b>${short(PROD[pid]).replace(/（[^）]*）/g,"")}</b><small>5 CARDS</small></div>` : `<img src="pk/${pid}.jpg" alt="">`}<i class="gloss"></i></div>`;
 
 function markLabel(c){
   const on=state.marks.has(c.no);
