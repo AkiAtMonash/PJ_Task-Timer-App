@@ -2,7 +2,7 @@
 
 ## 知識の置き場所
 
-この PJ の知識（決まっていること・いまの状態・次の一手・用語集・決定記録・タスク）は `~/dev/knowledge-base/PJ_task-timer-app/` にある。作業の前にマスターページ `~/dev/knowledge-base/PJ_task-timer-app/02_facts/PJ_task-timer-app.md` を読む。
+この PJ の知識（決まっていること・いまの状態・次の一手・用語集・決定記録・タスク）は `~/dev/knowledge-base/PJ_task-timer-app/` にある。作業の前にマスターページ `~/dev/knowledge-base/PJ_task-timer-app/02_facts/PJ_task-timer-app.md` を読む。画面・動き・守り方を変える前に、同じフォルダの `方針.md` も読む。
 
 ## このプロジェクトについて
 
@@ -140,7 +140,7 @@ Gradle まわりは初見だと迷宮なので、以下を守る。
 
 オーバーレイは端末が操作不能になるリスクがある。**必ずこの順で作る。**
 
-1. まず**非常口**（画面右上 3 秒長押し → 強制終了）を実装する
+1. まず**非常口**（画面右上 30 秒長押し → 強制終了）を実装する
 2. 非常口が動くことを、ブロック機能を有効にする前にテストする
 3. `adb shell am force-stop com.aki.tasktimer` で強制終了できることを Aki に確認してもらう
 4. そのうえでブロック機能を有効にする
