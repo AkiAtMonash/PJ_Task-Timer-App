@@ -115,6 +115,7 @@ Gradle まわりは初見だと迷宮なので、以下を守る。
 
 - ロジックの検証：`./gradlew testDebugUnitTest`
 - ビルド：`./gradlew assembleDebug`
+- 動作の確認：画面・時間切れ・覆い・振動・非常口に関わる変更は、見せる前に `.claude/skills/verify/SKILL.md` に従って仮想 Pixel で通す
 
 ---
 
