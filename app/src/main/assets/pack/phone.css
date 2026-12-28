@@ -1,0 +1,5 @@
+.open-decks{border:1px solid #a7c6cd;border-radius:22px;color:#134e48;background:#ffffffed;font:bold 14px system-ui;min-height:42px;padding:0 14px;cursor:pointer;z-index:22}
+.home-decks{position:absolute;top:var(--header-end,60px);left:50%;transform:translateX(-50%);white-space:nowrap;min-height:36px}
+.quick{position:absolute;left:16px;bottom:100px;max-width:calc(100% - 196px)}
+.detail-decks{margin:6px auto}
+@media(max-width:355px){.quick{padding:0 6px;font-size:12px}}

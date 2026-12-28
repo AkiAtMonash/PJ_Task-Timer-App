@@ -223,7 +223,7 @@
     --cw:min(80vw, calc((100vh - 212px) / 1.3976));
   }
   .home-top{position:relative;z-index:5}
-  .pack-area{justify-content:flex-start;padding-top:10px;gap:2px}
+  .pack-area{justify-content:flex-start;padding-top:50px;gap:2px}
   .pack-area .setname{margin-top:0;line-height:1.2}
   .pack-area .count{line-height:1.2}
   .pack-area .pack{width:var(--pw-home);height:var(--ph-home)}
@@ -247,30 +247,21 @@
   .bigcard.out{transform:translateX(calc(var(--cw) * -1.3)) rotate(-14deg)}
   .foil{height:100%;border-block:9px double #bdcdd9;background:linear-gradient(145deg,hsl(var(--h) 65% 46%),#191f43 54%,hsl(var(--h) 55% 33%));color:white;display:flex;flex-direction:column;justify-content:space-between;text-align:center;padding:26px 12px}
   .foil b{font-size:23px;line-height:1.45}.foil small{letter-spacing:1px;font-size:10px}
-  #syncLabel{padding:12px 18px;color:#134e48;font-weight:700;position:relative;z-index:10}
   .bookmark{border-radius:22px;padding:9px 14px;background:#fff;color:#23374c;font-weight:700;border:1px solid #a5b7cb}
   .bookmark[aria-pressed=true]{background:#134e48;color:#aff5dc}
   .bookmark{min-height:44px;min-width:150px}
   .vw>.bookmark{position:absolute;bottom:162px;right:20px;z-index:22}
-  .marked-view .rv-stage{padding-bottom:215px}.marked-view .bigcard{width:min(var(--cw),285px);height:min(calc(var(--cw) * 464 / 332),398px)}
-  .cut-B .cutline{display:none}
-  .cut-B .lid{height:100%;clip-path:inset(0 50% 0 0)}
-  .cut-B .bottomhalf{top:0;clip-path:inset(0 0 0 50%);transition-delay:0s}
-  .cut-B .bottomhalf .pack{top:0}
-  .cut-B .cutwrap{transition:transform .3s,opacity .3s}
-  .cut-B .cutwrap.opened{transform:translateY(-90%) scale(.8);opacity:0}
-  .cut-B .opened .lid,.cut-B .opened .bottomhalf{transform:none}
   .slot .noimg small,.res-grid .noimg small{display:none}
   .bigcard .noimg,.detail .noimg{font-size:18px;line-height:1.38;gap:9px;padding:18px 15px;overflow:hidden;overflow-wrap:anywhere;background:radial-gradient(ellipse at top left,#34728d,transparent 65%),linear-gradient(148deg,#193952,#172138);box-shadow:inset 0 0 0 4px #7eacbc,inset 0 0 0 6px #12293b}
   .bigcard .noimg small:last-child,.detail .noimg small:last-child{opacity:1;white-space:pre-line;line-height:1.5;text-align:left;border-top:1px solid #b6d3da73;padding-top:8px}
   .detail .noimg small:last-child{display:none}
   .bigcard .noimg.dense{gap:5px;font-size:16px}
   .bigcard .noimg.dense small:last-child{font-size:12px}
-  @media(max-height:700px){.marked-view .bigcard{max-height:calc(100dvh - 276px)}.bigcard .noimg{padding:12px;gap:5px}.bigcard .noimg small:last-child{font-size:12px}}
   .bigcard .noimg small,.detail .noimg small{font-size:13px}
   .slot .noimg,.res-grid .noimg{overflow:hidden;font-size:9px}
+
 </style>
-</head>
+<link rel="stylesheet" href="phone.css"></head>
 <body>
   <div class="stage">
     <div class="frame"><div class="screen" id="screen">
@@ -280,8 +271,9 @@
       <div class="toast" id="toast"></div>
     </div></div>
   </div>
-<script src="data.js"></script>
+<script src="art.js"></script><script src="prints.js"></script><script src="data.js"></script>
 <script src="hundred.js"></script>
+<script>for (const c of CARDS) if (c.e>=24 && !c.f) c.f=c.n;</script>
 <script>
 const TIER = {"シークレット":"C","並":"A","上":"A","レア":"B","ガチレア":"B","超ガチレア":"C","究極レア":"C","バディレア":"C"};
 const ICON = {"並":["d",1],"上":["d",2],"レア":["d",3],"ガチレア":["d",4],"超ガチレア":["s",1],"究極レア":["s",2],"バディレア":["c",1]};
@@ -301,7 +293,13 @@ const IMG = {}, LOADING = {};
 function need(pid){ if (pid==null || PROD[pid]?.code || LOADING[pid]) return; LOADING[pid]=fetch(`sets/s${pid}.json`).then(r=>r.json()).then(m=>{ Object.assign(IMG,m); if (!dragging()) render(); }).catch(()=>{ LOADING[pid]=null; }); }
 let FLIPPING = false;
 const dragging = () => FLIPPING || !!document.querySelector(".fly,.out,.opened");
+const oldImage = c => c.i ? (IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`) : `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}</small></div>`;
 function cimg(c){
+  if(PROD[c.e]?.code) {
+    const src=prints[c.no]||cardFace({no:c.no,name:c.n,world:c.w,typeJp:c.t,rarity:c.rarity||c.r,size:c.s,pow:c.p,crit:c.c,def:c.d,text:c.x});
+    return `<img src="${src}" alt="" />`;
+  }
+  if(c.e<24)return oldImage(c);
   if(c.i) return IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`;
   const lines=c.x.join("\n").replaceAll("&","&amp;").replaceAll("<","&lt;");
   const stat=[["サイズ",c.s],["攻",c.p],["打",c.c],["防",c.d]].filter(([,n])=>n!=null).map(([k,n])=>k+n).join("  ");
@@ -327,7 +325,7 @@ function stateFromApp(){
   packsAdjusted = adjusted;
   const pts = Object.assign({A:0,B:0,C:0}, saved.pts || {});
   const opened = new Set(Array.isArray(saved.opened) ? saved.opened : []);
-  return { screen:"home", marks:new Set((Array.isArray(saved.marks)?saved.marks:[]).filter(no=>BYNO[no])), waiting:!!saved.waiting, packs, own: saved.own || {}, pts, opened,
+  return { screen:"home", marks:new Set(saved.marks||[]), packs, own: saved.own || {}, pts, opened,
     cur:null, idx:0, flipped:false, reg:[], regIdx:0, dexSet:6, detail:null, milestone:null, popNo:null };
 }
 let state = stateFromApp();
@@ -350,7 +348,7 @@ function rollPack(pid){
   const commons = pool.filter(c=>TIER[c.r]==="A");
   const out = []; for (let i=0;i<PACKSIZE-1;i++) out.push(pick(commons.length?commons:pool));
   const roll = Math.random()*100;
-  const want = roll<1 ? (by("シークレット").length && (!by("バディレア").length || roll<.5) ? "シークレット":"バディレア"):roll<5?"究極レア":roll<13?"超ガチレア":roll<35?"ガチレア":"レア";
+  const want = roll<1 ? (PROD[pid].code && by("シークレット").length && (!by("バディレア").length || roll<.5) ? "シークレット":"バディレア"):roll<5?"究極レア":roll<13?"超ガチレア":roll<35?"ガチレア":"レア";
   let hit=null; for (const r of [want,"超ガチレア","ガチレア","レア"]) if (by(r).length){ hit=pick(by(r)); break; }
   out.push(hit||pick(pool)); return out;
 }
@@ -373,35 +371,15 @@ const ICONS = {
 const navbar = on => `<div class="navbar">
   <button data-act="home" class="${on==="home"?"on":""}">${ICONS.home}ホーム${state.packs.length?`<i class="dot"></i>`:""}</button>
   <button data-act="dex" class="${on==="dex"?"on":""}">${ICONS.dex}図鑑</button></div>`;
-const cover = (id,small=false) => PROD[id].code ? `linear-gradient(145deg,hsl(${id*49%360} 65% 46%),#191f43)` : `url(${small?"pk/"+id+".jpg":PROD[id].cover})`;
-const packEl = pid => `<div class="pack">${PROD[pid].code ? `<div class="foil" style="--h:${pid*49%360}"><small>HUNDRED　/　${CODE[pid]}</small><b>${short(PROD[pid]).replace(/（[^）]*）/g,"")}</b><small>5 CARDS</small></div>` : `<img src="pk/${pid}.jpg" alt="">`}<i class="gloss"></i></div>`;
+const oldPack = pid => `<div class="pack"><img src="pk/${pid}.jpg" alt=""><i class="gloss"></i></div>`;
 
-function markLabel(c){
-  const on=state.marks.has(c.no);
-  return on?"★ 気になる":"☆ 気になる";
-}
-function syncLabel(){
-  return "★ 気になる "+state.marks.size+"枚"+(state.waiting?"　同期待ち":"");
-}
-window.receiveMarks = ({marks,waiting})=>{
-  state.marks=new Set(marks);
-  state.waiting=waiting;
-  if($("#syncLabel")) $("#syncLabel").textContent=syncLabel();
-  document.querySelectorAll("[data-mark]").forEach(b=>{
-    const no=b.dataset.mark;
-    b.textContent=markLabel(BYNO[no]);
-    b.setAttribute("aria-pressed",String(state.marks.has(no)));
-  });
-};
-function markButton(c){
-  const on=state.marks.has(c.no);
-  return `<button class="bookmark" aria-pressed="${on}" data-mark="${c.no}">${markLabel(c)}</button>`;
-}
+const wrappers = Object.fromEntries(PRODUCTS.filter(p=>p.code).map(p=>[p.id,hundredArt(String(p.id),short(p).replace(/（[^）]*）/g,""),true,[],"",p.code)]));
+const cover = (id,small=false) => 'url('+(wrappers[id]||(small?"pk/"+id+".jpg":PROD[id].cover))+')';
+const packEl = pid => !wrappers[pid] ? oldPack(pid) : `<div class="pack"><img src="${wrappers[pid]}" alt=""><i class="gloss"></i></div>`;
 function home(){
   const n = state.packs.length, pid = state.packs[0];
   return `<div class="vw">
     <div class="home-top" style="justify-content:flex-end">${chips(state.packs[0] ?? state.dexSet)}</div>
-    <div id="syncLabel">${syncLabel()}</div>
     <div class="pack-area">
       ${n ? `<div style="position:relative" class="float" data-act="toCut">
           ${n>2?`<div class="stack s2">${packEl(state.packs[2])}</div>`:""}${n>1?`<div class="stack">${packEl(state.packs[1])}</div>`:""}
@@ -416,8 +394,8 @@ function home(){
 }
 function cut(){
   const pid = state.packs[0];
-  return `<div class="vw cut-view cut-B">
-    <div class="cut-title">上にスワイプして開封</div>
+  return `<div class="vw cut-view">
+    <div class="cut-title">横になぞって開封</div>
     <div class="cutwrap" id="cutwrap">
       <div class="bottomhalf">${packEl(pid)}</div>
       <div class="lid">${packEl(pid)}</div>
@@ -430,8 +408,7 @@ function cut(){
 function reveal(){
   const cur = state.cur, c = cur.cards[state.idx], g = cur.gains[state.idx], t = TIER[c.r];
   const hidden = !state.flipped;
-  const markable=!hidden && g.kind==="new";
-  return `<div class="vw ${markable?"marked-view":""} ${state.noIn?"still":""}">
+  return `<div class="vw ${state.noIn?"still":""}">
     <div class="rv-top"><span class="tagpill">${short(PROD[cur.pid])}　${state.idx+1} / ${cur.cards.length}</span></div>
     <div class="rv-stage" id="rvstage">
       ${t==="C" && state.flipped ? [[40,120],[300,90],[60,420],[310,380],[180,40]].map(([x,y],k)=>`<i class="spark" style="left:${x}px;top:${y}px;animation-delay:${k*.3}s"></i>`).join("") : ""}
@@ -445,7 +422,6 @@ function reveal(){
       ${hidden ? `<div class="tapflip" aria-hidden="true" style="visibility:hidden;height:15px"></div>` : `${g.kind==="pt"?`<div class="dup">ポイント +1</div>`:g.kind==="copy"?`<div class="dup" style="color:var(--sub)">${g.n}枚目</div>`:""}`}
     </div>
     ${state.auto ? `<button class="skip" data-act="home"><b>■</b>止める</button>` : `<button class="skip" data-act="toResult"><b>⏩</b>スキップ</button>`}
-    ${markable?markButton(c):""}
     <button class="pill next" id="go">次へ</button>
   </div>`;
 }
@@ -515,7 +491,6 @@ function detail(){
       <div class="card ${n?(t!=="A"?"holo":""):"ghostcard"}">${cimg(c)}</div>
       ${rar(c.r)}
       <div class="dname">${c.n}</div>
-      ${n?markButton(c):""}
       <div class="dmeta"><span>${CODE[c.e]}-${padn(SLOT[c.no])}</span><span>${c.r}</span><span>${c.t}</span><span>${c.w}</span></div>
       ${stat}
       <div class="glass txt">${(lines.length?lines:["能力なし"]).map(l=>l.replace(/</g,"&lt;")).join("<br>")}</div>
@@ -555,14 +530,6 @@ function render(){
   const c = s==="reveal" ? TIER[state.cur.cards[state.idx].r] : "A";
   screenEl.classList.toggle("bgB", s==="reveal" && c==="B" && state.flipped);
   screenEl.classList.toggle("bgC", s==="reveal" && c==="C" && state.flipped);
-  view.querySelectorAll("[data-mark]").forEach(b=>b.onclick=()=>{
-    const no=b.dataset.mark;
-    if(state.marks.has(no)) state.marks.delete(no); else state.marks.add(no);
-    state.waiting=true;
-    persist(no);
-    b.textContent=markLabel(BYNO[no]);
-    b.setAttribute("aria-pressed",String(state.marks.has(no)));
-  });
   view.querySelectorAll("[data-act]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); act(b.dataset.act); });
   view.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>{ const no=b.dataset.detail; if (s==="register" && (!state.own[no] || state.reg.slice(state.regIdx).includes(no))) return;
     clearTimeout(tm);
@@ -617,32 +584,13 @@ function openPack(){
   persist(); render();
 }
 function bindCut(){
-  const wrap = $("#cutwrap"), fill = $("#cutfill");
-  let start=null, done=false;
-  const finish = () => {
-    if (done) return;
-    done=true;
-    fill.style.transition="width .3s"; fill.style.width="100%";
-    wrap.style.transform="";
-    setTimeout(()=>wrap.classList.add("opened"),0);
-    later(openPack, 650);
-  };
+  const wrap = $("#cutwrap"), fill = $("#cutfill"); let x0=null, done=false;
+  const finish = () => { if (done) return; done=true; fill.style.transition="width .3s"; fill.style.width="100%"; setTimeout(()=>wrap.classList.add("opened"),250); later(openPack, 1000); };
   $("#go").onclick = finish;
   if (state.auto) later(finish, 500);
-  const coordinate=e=>-e.clientY;
-  wrap.onpointerdown = e => { start=coordinate(e); wrap.setPointerCapture(e.pointerId); };
-  wrap.onpointermove = e => {
-    if (start===null||done) return;
-    const r = Math.max(0, coordinate(e)-start) / wrap.getBoundingClientRect().width;
-    wrap.style.transform=`translateY(-${r*30}%)`;
-    if (r>.45) finish();
-  };
-  wrap.onpointercancel=()=>{start=null;wrap.style.transform="";fill.style.width="0";};
-  wrap.onpointerup = e => {
-    if(start===null||done) return;
-    if(Math.abs(coordinate(e)-start)<9) finish();
-    else wrap.onpointercancel();
-  };
+  wrap.onpointerdown = e => { x0 = e.clientX; wrap.setPointerCapture(e.pointerId); };
+  wrap.onpointermove = e => { if (x0===null||done) return; const r = Math.max(0, e.clientX - x0) / wrap.getBoundingClientRect().width; fill.style.width = Math.min(100,r*100)+"%"; if (r>.7) finish(); };
+  wrap.onpointerup = e => { const moved = x0!==null && Math.abs(e.clientX-x0) > 8; x0=null; if (!moved) finish(); else if (!done) fill.style.width="0"; };
 }
 function nextCard(){
   fxClear();
@@ -654,7 +602,7 @@ function bindResult(){
   if (state.auto && !state.detail) later(()=>act("toRegister"), 1200);
 }
 /* ---- めくり演出（A 光の溜め / B 割れる裏面 / C 光の柱） ---- */
-const LV = {"シークレット":4,"レア":1,"ガチレア":2,"超ガチレア":3,"究極レア":4,"バディレア":5};
+const LV = {"シークレット":5,"レア":1,"ガチレア":2,"超ガチレア":3,"究極レア":4,"バディレア":5};
 const FXC = [null,"#5cc4ff","#ffc21f","#b05cff","#ffffff","#ff3030"];
 const RBC = "conic-gradient(from 0deg,#ff5e7e,#ffb84d,#fff35c,#5cff9d,#5cc8ff,#a06bff,#ff5e7e)";
 const EO = "cubic-bezier(0.23, 1, 0.32, 1)", EIO = "cubic-bezier(0.77, 0, 0.175, 1)";
@@ -827,7 +775,7 @@ function bindReveal(){
   const st = $("#rvstage"), big = $("#big"); let x0=null, dx=0, busy=false;
   const c = state.cur.cards[state.idx], hidden = !state.flipped, rareC = TIER[c.r]==="C";
   const flip = async () => { if (busy) return; busy=true; FLIPPING=true; big.querySelector(".aura")?.remove();
-    const L = LV[c.r]||0, P = FX.A||FX[FXV], fl = big.querySelector(".flipper"), go = L && !REDUCE;
+    const L = LV[c.r]||0, P = FX[FXV], fl = big.querySelector(".flipper"), go = L && !REDUCE;
     // 途中で画面を離れると演出が打ち切られて例外になるので、受け止めて必ず FLIPPING を戻す
     try {
       if (go) await P.pre(L, big);
@@ -909,5 +857,5 @@ function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show")
 function zoomNow(){ return parseFloat(document.querySelector(".stage").style.zoom)||1; }
 render();
 </script>
-</body>
+<script src="mark.js"></script></body>
 </html>

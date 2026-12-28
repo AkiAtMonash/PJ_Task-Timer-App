@@ -2,6 +2,8 @@ package com.aki.tasktimer.ui.reward
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
@@ -143,6 +145,13 @@ private fun createPackWebView(
         settings.textZoom = 100
         addJavascriptInterface(
             object {
+                @JavascriptInterface fun openDecks(numbers: String) {
+                    val url = Uri.parse("http://127.0.0.1:3238/decks.html?stars=1")
+                        .buildUpon().encodedFragment("timer=" + Uri.encode(numbers)).build()
+                    main.post {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, url).setPackage("com.android.chrome"))
+                    }
+                }
                 @JavascriptInterface fun load(): String = initialJson
                 @JavascriptInterface fun save(json: String) {
                     main.post { onSave(json) }
