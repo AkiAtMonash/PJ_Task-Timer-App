@@ -1,6 +1,7 @@
 package com.aki.tasktimer.data.reward
 
 import android.content.Context
+import com.aki.tasktimer.sync.MarkWorker
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -25,7 +26,8 @@ private val Context.rewardPackDataStore: DataStore<Preferences> by preferencesDa
  */
 class RewardPackStore(context: Context) {
 
-    private val store = context.applicationContext.rewardPackDataStore
+    private val app = context.applicationContext
+    private val store = app.rewardPackDataStore
 
     fun observeUnopened(): Flow<Int> =
         store.data.map { it[KEY_UNOPENED] ?: 0 }.distinctUntilChanged()
@@ -51,7 +53,7 @@ class RewardPackStore(context: Context) {
             )
             put("opened", dex?.optJSONArray("opened") ?: JSONArray())
             put("marks", dex?.optJSONArray("marks") ?: JSONArray())
-            put("style", dex?.optString("style", "A") ?: "A")
+            put("waiting", pending(prefs).length() > 0)
             put(
                 "packs",
                 prefs[KEY_PACKS]?.let { runCatching { JSONArray(it) }.getOrNull() } ?: JSONArray(),
@@ -70,18 +72,56 @@ class RewardPackStore(context: Context) {
             put("own", obj.optJSONObject("own") ?: JSONObject())
             put("pts", obj.optJSONObject("pts") ?: JSONObject())
             put("opened", obj.optJSONArray("opened") ?: JSONArray())
-            put("marks", obj.optJSONArray("marks") ?: JSONArray())
-            put("style", obj.optString("style", "A") ?: "A")
-        }.toString()
+        }
         val packs = obj.optJSONArray("packs")
         store.edit { prefs ->
             if (unopened != null) prefs[KEY_UNOPENED] = unopened
-            prefs[KEY_DEX] = dex
+            // ほかの画面保存では、同期で届いた星を古い画面の内容で上書きしない。
+            val marks = current(prefs)
+            val no = obj.optString("changed")
+            if (no.isNotEmpty()) {
+                val on = obj.getBoolean("on")
+                if (on) marks.add(no) else marks.remove(no)
+                prefs[KEY_PENDING] = pending(prefs).put(no, on).toString()
+            }
+            prefs[KEY_DEX] = dex.put("marks", JSONArray(marks)).toString()
             if (packs != null) prefs[KEY_PACKS] = packs.toString()
+        }
+        if (obj.optString("changed").isNotEmpty()) MarkWorker.request(app)
+    }
+
+    private fun current(prefs: Preferences): MutableSet<String> {
+        val marks = JSONObject(prefs[KEY_DEX] ?: "{}").optJSONArray("marks") ?: JSONArray()
+        return (0 until marks.length()).mapTo(linkedSetOf()) { marks.getString(it) }
+    }
+
+    // 旧版の星も初回に限って送る。
+    private fun pending(prefs: Preferences) = prefs[KEY_PENDING]?.let { JSONObject(it) }
+        ?: JSONObject().apply { current(prefs).forEach { put(it, true) } }
+
+    suspend fun changes(): JSONObject = pending(store.data.first())
+
+    val markState = store.data.map { prefs ->
+        JSONObject().put("marks", JSONArray(current(prefs))).put("waiting", pending(prefs).length() > 0).toString()
+    }.distinctUntilChanged()
+
+    suspend fun receive(sent: JSONObject, remote: JSONArray) {
+        store.edit { prefs ->
+            val left = pending(prefs)
+            for (no in sent.keys()) {
+                if (sent.get(no) == left.opt(no)) left.remove(no)
+            }
+            val result = (0 until remote.length()).mapTo(linkedSetOf()) { remote.getString(it) }
+            for (no in left.keys()) {
+                if (left.getBoolean(no)) result.add(no) else result.remove(no)
+            }
+            prefs[KEY_PENDING] = left.toString()
+            prefs[KEY_DEX] = JSONObject(prefs[KEY_DEX] ?: "{}").put("marks", JSONArray(result)).toString()
         }
     }
 
     private companion object {
+        val KEY_PENDING = stringPreferencesKey("mark_changes")
         val KEY_UNOPENED = intPreferencesKey("unopened")
         val KEY_DEX = stringPreferencesKey("dex")
         val KEY_PACKS = stringPreferencesKey("packs")

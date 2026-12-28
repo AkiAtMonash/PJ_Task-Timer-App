@@ -1,8 +1,6 @@
 package com.aki.tasktimer.ui.reward
 
 import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.os.Handler
@@ -36,6 +34,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aki.tasktimer.TaskTimerApp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
+import com.aki.tasktimer.sync.MarkWorker
 import java.io.IOException
 
 /**
@@ -71,7 +71,7 @@ fun RewardPackScreen(
             PackWebView(
                 initialJson = json,
                 onSave = { stateJson ->
-                    app.container.applicationScope.launch { store.saveFromWeb(stateJson) }
+                    app.container.applicationScope.launch(start = CoroutineStart.UNDISPATCHED) { store.saveFromWeb(stateJson) }
                 },
             )
         }
@@ -93,6 +93,12 @@ private fun PackWebView(
         createPackWebView(context, initialJson, onSave)
     }
 
+    LaunchedEffect(webView) {
+        val store = (context.applicationContext as TaskTimerApp).container.rewardPackStore
+        store.markState.collect { json ->
+            webView.evaluateJavascript("window.receiveMarks?.($json)", null)
+        }
+    }
     // 画面が見えない間は描画を止める（裏で動き続けないように）。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, webView) {
@@ -138,12 +144,6 @@ private fun createPackWebView(
         addJavascriptInterface(
             object {
                 @JavascriptInterface fun load(): String = initialJson
-                @JavascriptInterface fun copyMarks(numbers: String) {
-                    main.post {
-                        context.getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText("気になったカード", numbers))
-                    }
-                }
                 @JavascriptInterface fun save(json: String) {
                     main.post { onSave(json) }
                 }
@@ -151,6 +151,9 @@ private fun createPackWebView(
             "RewardPack",
         )
         webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                MarkWorker.request(context)
+            }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
                 val url = request.url
                 if (url.host != HOST || url.path?.startsWith("/pack/") != true) return notFound()
