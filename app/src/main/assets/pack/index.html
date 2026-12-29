@@ -271,7 +271,7 @@
       <div class="toast" id="toast"></div>
     </div></div>
   </div>
-<script src="art.js"></script><script src="prints.js"></script><script src="data.js"></script>
+<script src="art.js"></script><script src="data.js"></script>
 <script src="hundred.js"></script>
 <script>for (const c of CARDS) if (c.e>=24 && !c.f) c.f=c.n;</script>
 <script>
@@ -290,20 +290,17 @@ const short = p => (p.name.match(/「(.+)$/)||[,p.name])[1].replace(/[」]/g,"")
 const pick = a => a[Math.floor(Math.random()*a.length)];
 const rar = (r, sm) => { const [k,n]=ICON[r]||["d",1]; const one = k==="d"?`<i class="dia"></i>`:k==="s"?`<span class="star">★</span>`:`<span class="crown">👑</span>`; return `<div class="rar ${sm?"sm":""}">${one.repeat(n)}</div>`; };
 const IMG = {}, LOADING = {};
-function need(pid){ if (pid==null || PROD[pid]?.code || LOADING[pid]) return; LOADING[pid]=fetch(`sets/s${pid}.json`).then(r=>r.json()).then(m=>{ Object.assign(IMG,m); if (!dragging()) render(); }).catch(()=>{ LOADING[pid]=null; }); }
+function need(pid){ if (pid==null || LOADING[pid]) return; LOADING[pid]=fetch(`sets/s${pid}.json`).then(r=>r.json()).then(m=>{ Object.assign(IMG,m); if (!dragging()) render(); }).catch(()=>{ LOADING[pid]=null; }); }
 let FLIPPING = false;
 const dragging = () => FLIPPING || !!document.querySelector(".fly,.out,.opened");
 const oldImage = c => c.i ? (IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`) : `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}</small></div>`;
 function cimg(c){
+  if(c.i) return oldImage(c);
   if(PROD[c.e]?.code) {
-    const src=prints[c.no]||cardFace({no:c.no,name:c.n,world:c.w,typeJp:c.t,rarity:c.rarity||c.r,size:c.s,pow:c.p,crit:c.c,def:c.d,text:c.x});
+    const src=cardFace({no:c.no,name:c.n,world:c.w,typeJp:c.t,rarity:c.rarity||c.r,size:c.s,pow:c.p,crit:c.c,def:c.d,text:c.x});
     return `<img src="${src}" alt="" />`;
   }
-  if(c.e<24)return oldImage(c);
-  if(c.i) return IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`;
-  const lines=c.x.join("\n").replaceAll("&","&amp;").replaceAll("<","&lt;");
-  const stat=[["サイズ",c.s],["攻",c.p],["打",c.c],["防",c.d]].filter(([,n])=>n!=null).map(([k,n])=>k+n).join("  ");
-  return `<div class="noimg ${lines.length>72?"dense":""}"><small>${c.no}　${c.r}</small>${c.n}<small>${c.w}・${c.t}</small>${stat?`<small>${stat}</small>`:""}<small>${lines}</small></div>`;
+  return oldImage(c);
 }
 const padn = i => String(i+1).padStart(3,"0");
 
@@ -373,9 +370,8 @@ const navbar = on => `<div class="navbar">
   <button data-act="dex" class="${on==="dex"?"on":""}">${ICONS.dex}図鑑</button></div>`;
 const oldPack = pid => `<div class="pack"><img src="pk/${pid}.jpg" alt=""><i class="gloss"></i></div>`;
 
-const wrappers = Object.fromEntries(PRODUCTS.filter(p=>p.code).map(p=>[p.id,hundredArt(String(p.id),short(p).replace(/（[^）]*）/g,""),true,[],"",p.code)]));
-const cover = (id,small=false) => 'url('+(wrappers[id]||(small?"pk/"+id+".jpg":PROD[id].cover))+')';
-const packEl = pid => !wrappers[pid] ? oldPack(pid) : `<div class="pack"><img src="${wrappers[pid]}" alt=""><i class="gloss"></i></div>`;
+const cover = (id,small=false) => 'url('+(small?"pk/"+id+".jpg":PROD[id].cover)+')';
+const packEl = pid => oldPack(pid);
 function home(){
   const n = state.packs.length, pid = state.packs[0];
   return `<div class="vw">
