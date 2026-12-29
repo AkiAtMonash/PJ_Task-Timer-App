@@ -111,7 +111,11 @@ Gradle まわりは初見だと迷宮なので、以下を守る。
 
 ### ビルドとテスト
 
-ビルドとテストは Aki の Mac で行う（クラウドの環境は Maven Central に 429 で断られビルドできない）。
+ビルドとテストは Aki の Mac でもクラウドでもできる。
+
+- クラウドでは、先に `bash scripts/cloud-setup.sh` を実行する（Android SDK を入れ、429 を返す Maven Central を Google 公式ミラーに向ける。何度実行してもよい）
+- クラウドで `./gradlew` が Permission denied になるときは `sh ./gradlew …` で実行する
+- 実機に入れる APK は Mac で作る（クラウドは署名鍵が違うので上書きできず、Git 管理外のパック画像も入らない）
 
 - ロジックの検証：`./gradlew testDebugUnitTest`
 - ビルド：`./gradlew assembleDebug`
