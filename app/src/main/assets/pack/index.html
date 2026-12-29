@@ -273,10 +273,9 @@
   </div>
 <script src="art.js"></script><script src="data.js"></script>
 <script src="hundred.js"></script>
-<script>for (const c of CARDS) if (c.e>=24 && !c.f) c.f=c.n;</script>
 <script>
 const TIER = {"シークレット":"C","並":"A","上":"A","レア":"B","ガチレア":"B","超ガチレア":"C","究極レア":"C","バディレア":"C"};
-const ICON = {"並":["d",1],"上":["d",2],"レア":["d",3],"ガチレア":["d",4],"超ガチレア":["s",1],"究極レア":["s",2],"バディレア":["c",1]};
+const ICON = {"並":["d",1],"上":["d",2],"レア":["d",3],"ガチレア":["d",4],"超ガチレア":["s",1],"究極レア":["s",2],"バディレア":["c",1],"シークレット":["c",1]};
 const TIERICON = {A:`<i class="dia"></i>`,B:`<i class="dia"></i><i class="dia"></i><i class="dia"></i>`,C:`<span class="star">★</span>`};
 const COST = 4, MAXOWN = 4, PACKSIZE = 5;
 const BYNO = Object.fromEntries(CARDS.map(c=>[c.no,c]));
@@ -359,7 +358,7 @@ const ownedIn = pid => SETCARDS[pid].filter(c=>state.own[c.no]).length;
 const $ = s => document.querySelector(s), view = $("#view"), screenEl = $("#screen");
 const TIERNAME = {A:"並・上",B:"レア・ガチ",C:"超ガチ以上"};
 const tierRate = (pid,t) => { const l=(SETCARDS[pid]||[]).filter(c=>TIER[c.r]===t); return l.length ? Math.round(l.filter(c=>state.own[c.no]).length/l.length*100)+"%" : "—"; };
-const RARORDER = ["シークレット","並","上","レア","ガチレア","超ガチレア","究極レア","バディレア"];
+const RARORDER = ["並","上","レア","ガチレア","超ガチレア","究極レア","バディレア","シークレット"];
 const rarRate = (pid,r) => { const l=(SETCARDS[pid]||[]).filter(c=>c.r===r); return l.length ? Math.round(l.filter(c=>state.own[c.no]).length/l.length*100)+"%" : null; };
 const chips = pid => `<div class="chips">${RARORDER.map(r=>{ const rate=rarRate(pid,r); return rate==null?"":`<div class="chip"><span class="cn">${r}</span>${rate}</div>`; }).join("")}</div>`;
 const ICONS = {
