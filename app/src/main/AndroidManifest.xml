@@ -37,6 +37,12 @@
          宛てるには、ここで「そのアプリが見える」と宣言する必要がある。 -->
     <queries>
         <package android:name="in.krosbits.musicolet" />
+        <!-- ホーム画面に追加したバディファイトの Web アプリ（WebAPK）を優先起動するため -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="akiatmonash.github.io" />
+        </intent>
     </queries>
 
     <!-- 評価画面の2秒動画。撮影の瞬間に実行時許可を求める。音声は録らないので RECORD_AUDIO は宣言しない。 -->

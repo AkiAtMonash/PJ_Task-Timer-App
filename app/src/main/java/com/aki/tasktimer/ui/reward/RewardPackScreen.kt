@@ -1,8 +1,10 @@
 package com.aki.tasktimer.ui.reward
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.Color
 import android.os.Handler
@@ -146,11 +148,9 @@ private fun createPackWebView(
         addJavascriptInterface(
             object {
                 @JavascriptInterface fun openDecks(numbers: String) {
-                    val url = Uri.parse("http://127.0.0.1:3238/decks.html?stars=1")
+                    val url = Uri.parse(DECK_APP_URL)
                         .buildUpon().encodedFragment("timer=" + Uri.encode(numbers)).build()
-                    main.post {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, url).setPackage("com.android.chrome"))
-                    }
+                    main.post { openInDeckApp(context, url) }
                 }
                 @JavascriptInterface fun load(): String = initialJson
                 @JavascriptInterface fun save(json: String) {
@@ -175,6 +175,22 @@ private fun createPackWebView(
             }
         }
         loadUrl(BASE + "index.html")
+    }
+}
+
+private const val DECK_APP_URL = "https://akiatmonash.github.io/decks.html?stars=1"
+
+/** ホーム画面に追加した Web アプリ（WebAPK）があればそちらを優先し、無ければ Chrome で開く。 */
+private fun openInDeckApp(context: Context, url: Uri) {
+    val probe = Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)
+    val webApk = context.packageManager.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+        .firstOrNull { it.activityInfo?.packageName?.startsWith("org.chromium.webapk.") == true }
+        ?.activityInfo?.packageName
+    val intent = Intent(Intent.ACTION_VIEW, url).setPackage(webApk ?: "com.android.chrome")
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url))
     }
 }
 
