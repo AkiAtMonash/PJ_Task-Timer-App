@@ -39,6 +39,22 @@ android {
         // 設定画面の「日またぎのテスト記録を作る」をデバッグビルドだけに出すため BuildConfig.DEBUG が要る。
         buildConfig = true
     }
+
+    androidResources {
+        // 図鑑の画像 JSON を無圧縮のまま同梱し、読み込み時の解凍待ちを無くす。
+        noCompress += "json"
+    }
+}
+
+// worktree で pack 画像をコピーし忘れたまま APK を作らないための検知。
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    doFirst {
+        val local = file("src/main/assets/pack/pk/6.jpg")
+        val parentMain = rootProject.projectDir.resolve("../../app/src/main/assets/pack/pk/6.jpg")
+        if (!local.exists() && parentMain.exists()) {
+            throw GradleException("pack 画像が未コピーです。親リポジトリから app/src/main/assets/pack/{back.jpg,cov,pk,sets} をコピーしてからビルドしてください。")
+        }
+    }
 }
 
 ksp {

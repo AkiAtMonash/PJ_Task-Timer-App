@@ -216,14 +216,14 @@
   .status{display:none}
   /* アプリ用：パックを画面幅と高さに合わせて大きくする */
   :root{
-    --pw-home:min(78vw, calc((100vh - 264px) / 1.99));
+    --pw-home:min(78vw, calc((100vh - 282px) / 1.99));
     --ph-home:calc(var(--pw-home) * 338 / 170);
     --pw-cut:min(78vw, calc((100vh - 232px) / 1.99));
     --ph-cut:calc(var(--pw-cut) * 338 / 170);
     --cw:min(80vw, calc((100vh - 212px) / 1.3976));
   }
   .home-top{position:relative;z-index:5}
-  .pack-area{justify-content:flex-start;padding-top:50px;gap:2px}
+  .pack-area{justify-content:flex-start;padding-top:66px;gap:2px}
   .pack-area .setname{margin-top:0;line-height:1.2}
   .pack-area .count{line-height:1.2}
   .pack-area .pack{width:var(--pw-home);height:var(--ph-home)}
@@ -288,11 +288,11 @@ for(const p of PRODUCTS) if(p.code) CODE[p.id]=p.code;
 const short = p => (p.name.match(/「(.+)$/)||[,p.name])[1].replace(/[」]/g,"");
 const pick = a => a[Math.floor(Math.random()*a.length)];
 const rar = (r, sm) => { const [k,n]=ICON[r]||["d",1]; const one = k==="d"?`<i class="dia"></i>`:k==="s"?`<span class="star">★</span>`:`<span class="crown">👑</span>`; return `<div class="rar ${sm?"sm":""}">${one.repeat(n)}</div>`; };
-const IMG = {}, LOADING = {};
-function need(pid){ if (pid==null || LOADING[pid]) return; LOADING[pid]=fetch(`sets/s${pid}.json`).then(r=>r.json()).then(m=>{ Object.assign(IMG,m); if (!dragging()) render(); }).catch(()=>{ LOADING[pid]=null; }); }
+const IMG = {}, LOADING = {}, FAILED = {};
+function need(pid){ if (pid==null || LOADING[pid]) return; FAILED[pid]=false; LOADING[pid]=fetch(`sets/s${pid}.json`).then(r=>{ if (!r.ok) throw new Error(r.status); return r.json(); }).then(m=>{ Object.assign(IMG,m); if (!dragging()){ const g=$("#grid"), top=g?g.scrollTop:0; render(); if (top && $("#grid")) $("#grid").scrollTop=top; } }).catch(()=>{ LOADING[pid]=null; FAILED[pid]=true; if (!dragging()) render(); }); }
 let FLIPPING = false;
 const dragging = () => FLIPPING || !!document.querySelector(".fly,.out,.opened");
-const oldImage = c => c.i ? (IMG[c.i] ? `<img src="${IMG[c.i]}" alt="" ${c.l?'class="land"':""}>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`) : `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}</small></div>`;
+const oldImage = c => c.i ? (IMG[c.i] ? `<img src="${IMG[c.i]}" decoding="async" alt="" ${c.l?'class="land"':""}>` : FAILED[c.e] ? `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}</small></div>` : `<div class="noimg" style="background:linear-gradient(160deg,#e9eef6,#d5ddea);color:#9aa4b6"><small>${c.no}</small>読み込み中</div>`) : `<div class="noimg"><small>${c.no}</small>${c.n}<small>${c.r}</small></div>`;
 function cimg(c){
   if(c.i) return oldImage(c);
   if(PROD[c.e]?.code) {
@@ -519,7 +519,7 @@ function phraseWrap(root){
 function render(){
   const s = state.screen;
   if (s!=="reveal") fxClear();
-  need(state.cur?.pid); need(state.dexSet); if (state.detail) need(BYNO[state.detail]?.e); need(state.packs[0]);
+  need(state.cur?.pid); if (s==="dex") need(state.dexSet); if (state.detail) need(BYNO[state.detail]?.e); need(state.packs[0]);
   view.innerHTML = (s==="home"?home():s==="cut"?cut():s==="reveal"?reveal():s==="result"?result():s==="register"?register():dex()) + (state.detail?detail():"");
   phraseWrap(view);
   const c = s==="reveal" ? TIER[state.cur.cards[state.idx].r] : "A";

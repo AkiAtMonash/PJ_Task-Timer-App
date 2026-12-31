@@ -168,7 +168,9 @@ private fun createPackWebView(
                 if (url.host != HOST || url.path?.startsWith("/pack/") != true) return notFound()
                 val name = url.path!!.removePrefix("/pack/")
                 return try {
-                    WebResourceResponse(mime(name), "utf-8", context.assets.open("pack/$name"))
+                    val type = mime(name)
+                    val enc = if (type.startsWith("image/")) null else "utf-8"
+                    WebResourceResponse(type, enc, context.assets.open("pack/$name"))
                 } catch (e: IOException) {
                     notFound()
                 }
